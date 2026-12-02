@@ -172,9 +172,11 @@ const book = new THREE.Group(); scene.add(book);
 const coverMat = new THREE.MeshStandardMaterial({color: 0x7a2a22, roughness: .8});
 const cover = new THREE.Mesh(new THREE.BoxGeometry(2 * W + .16, .05, D + .14), coverMat); cover.position.y = -.045; cover.castShadow = cover.receiveShadow = true; book.add(cover);
 const blockMat = new THREE.MeshStandardMaterial({color: 0xeadcbc, roughness: .95});
-for (const s of [-1, 1]) {const b = new THREE.Mesh(new THREE.BoxGeometry(W - .02, .04, D - .02), blockMat); b.position.set(s * W / 2, -.02, 0); b.receiveShadow = true; book.add(b);}
+const blocks = [-1, 1].map(s => {const b = new THREE.Mesh(new THREE.BoxGeometry(W - .02, .04, D - .02), blockMat); b.position.set(s * W / 2, -.02, 0); b.receiveShadow = true; book.add(b); return b;});
 const flat = x => {const m = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({roughness: .92})); m.rotation.x = -Math.PI / 2; m.position.set(x, .001, 0); m.receiveShadow = true; book.add(m); return m;};
 const leftBase = flat(-W / 2), rightBase = flat(W / 2);
+// while reading, the paper page beside the stage IS the left page: the 3D book shows only its right half (the pop-up page)
+function bookHalf(on) {leftBase.visible = blocks[0].visible = !on; cover.scale.x = on ? (W + .1) / (2 * W + .16) : 1; cover.position.x = on ? (W + .1) / 2 - .02 : 0;}
 const SEG = 40, leafGeo = new THREE.PlaneGeometry(W, D, SEG, 1); leafGeo.rotateX(-Math.PI / 2); leafGeo.translate(W / 2, 0, 0);
 const leafU = Float32Array.from({length: leafGeo.attributes.position.count}, (_, i) => leafGeo.attributes.position.getX(i));
 const leafFront = new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({roughness: .92, side: THREE.FrontSide})), leafBack = new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({roughness: .92, side: THREE.BackSide}));
@@ -185,7 +187,7 @@ const arrowMat = new THREE.MeshStandardMaterial({color: 0x3a2a1c, roughness: .7}
 const spriteTex = {}; const spriteMap = k => spriteTex[k] || (spriteTex[k] = Object.assign(new THREE.CanvasTexture(spriteCanvas(k)), {colorSpace: THREE.SRGBColorSpace}));
 
 // ---------------------------------------------------------------------------------------------- lesson runtime
-const READ_LOOK = [.98, .3, 0];
+const READ_LOOK = [W / 2 + .03, .42, .06], READ_VIEW = {yaw: -.03, pitch: .56, dist: 5.0};
 const CAMS = {wide: {look: [.12, .3, 0], dist: 6.3, yaw: -.08, pitch: .62}, stage: {look: [.7, .36, 0], dist: 4.7, yaw: -.05, pitch: .5}, push: {look: [.8, .34, .1], dist: 3.7, yaw: .07, pitch: .42}};
 const S = {mode: 'idle', playing: true, theta: 0, turnT: -1, turnDir: 1, pop: 0, popTarget: 0, popManual: null, night: 0, fogBoost: 0, speaker: null, guess: '', narrow: false, fit: 1,
   user: {yaw: -.08, pitch: .62, dist: 6.3}, camT: CAMS.wide, cam: {look: new THREE.Vector3(.12, .3, 0), dist: 6.3, yaw: -.08, pitch: .62}, emote: null, shown: 0};
@@ -315,7 +317,7 @@ canvas.addEventListener('pointermove', e => {if (!drag) return; S.user.yaw = Mat
 canvas.addEventListener('pointerup', e => {const d = drag; drag = null; if (d && R && R.masked && BQ.isOpen && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) pickMarker(e);});
 if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(stageEl);
 const appEl = document.querySelector('#scrLesson .app');
-function setReading(on) {appEl.classList.toggle('reading', on); $('leafPage').classList.remove('exam'); if (on) {const lp = $('leafPage'); lp.style.animation = 'none'; void lp.offsetWidth; lp.style.animation = '';} resize();}
+function setReading(on) {appEl.classList.toggle('reading', on); bookHalf(on); $('leafPage').classList.remove('exam'); if (on) {const lp = $('leafPage'); lp.style.animation = 'none'; void lp.offsetWidth; lp.style.animation = '';} resize();}
 canvas.addEventListener('wheel', e => {if (S.mode !== 'read') return; e.preventDefault(); S.user.dist = Math.max(3.4, Math.min(7, S.user.dist + e.deltaY * .002));}, {passive: false});
 
 // ---------------------------------------------------------------------------------------------- questions on the book page
@@ -373,7 +375,7 @@ function frame(now) {
   if (!frozen) for (let i = R.timers.length - 1; i >= 0; i--) {const tm = R.timers[i]; tm.t -= dt; if (tm.t <= 0) {R.timers.splice(i, 1); tm.fn();}}
   if (S.fold) {S.fold.t += dt; S.popManual = Math.max(0, 1 - S.fold.t / .45); if (S.fold.t >= .55) {const f = S.fold; S.fold = null; f.fn();}}
   if (S.mode === 'read') {
-    leafFront.visible = leafBack.visible = true;
+    leafFront.visible = leafBack.visible = !(S.mode === 'read' && S.theta > Math.PI - .06); // once turned, the paper page beside the stage takes over
     if (S.turnT >= 0) {S.turnT += dt; const k = clamp01(S.turnT / TURN_DUR); S.theta = (S.turnDir > 0 ? easeIO(k) : 1 - easeIO(k)) * Math.PI; if (k >= 1) {S.turnT = -1; $('btnTurn').textContent = S.theta > 1.5 ? '← 回到上一頁' : '翻到課文頁 →';}}
     setLeaf(S.theta); const target = clamp01((S.theta / Math.PI - .55) / .45); S.pop += target > S.pop ? Math.min(target - S.pop, dt / .9) : -Math.min(S.pop - target, dt / .4);
   } else {leafFront.visible = leafBack.visible = false; if (!frozen) {const d = S.popTarget - S.pop; S.pop += Math.sign(d) * Math.min(Math.abs(d), dt / (d > 0 ? 1.2 : .7));}}
@@ -382,7 +384,7 @@ function frame(now) {
   updateScene(frozen ? 0 : dt); R.lesson.tick && R.lesson.tick(ctx, T, frozen ? 0 : dt); applyFx(frozen ? 0 : dt);
   // camera: cinematic targets during the preview, user-controlled while reading
   const tgt = S.mode === 'read' ? {look: READ_LOOK, dist: S.user.dist, yaw: S.user.yaw, pitch: S.user.pitch} : S.camT, k = 1 - Math.exp(-dt * (S.mode === 'read' ? 6 : 1.9)), c = S.cam;
-  c.look.lerp(new THREE.Vector3(S.narrow ? Math.max(.62, tgt.look[0]) : tgt.look[0], tgt.look[1] + (S.narrow ? .08 : 0), tgt.look[2]), k); c.dist += (tgt.dist - c.dist) * k; c.yaw += (tgt.yaw - c.yaw) * k; c.pitch += (tgt.pitch - c.pitch) * k;
+  c.look.lerp(new THREE.Vector3(S.narrow && S.mode !== 'read' ? Math.max(.62, tgt.look[0]) : tgt.look[0], tgt.look[1] + (S.narrow && S.mode !== 'read' ? .08 : 0), tgt.look[2]), k); c.dist += (tgt.dist - c.dist) * k; c.yaw += (tgt.yaw - c.yaw) * k; c.pitch += (tgt.pitch - c.pitch) * k;
   const yaw = c.yaw + Math.sin(T * .25) * .03, d = c.dist * S.fit;
   camera.position.set(c.look.x + Math.sin(yaw) * Math.cos(c.pitch) * d, c.look.y + Math.sin(c.pitch) * d, c.look.z + Math.cos(yaw) * Math.cos(c.pitch) * d); camera.lookAt(c.look);
   if (S.emote) {const o = S.emote, v = new THREE.Vector3(o.def.x + o.holder.position.x, o.def.h * .92 + (o.def.y || 0) + o.holder.position.y, o.def.z).project(camera), r = stageEl.getBoundingClientRect(), el = $('emote'); el.style.left = ((v.x + 1) / 2 * r.width) + 'px'; el.style.top = ((1 - v.y) / 2 * r.height) + 'px';}
@@ -439,7 +441,7 @@ function enterRead() {
   for (const sc of Object.values(R.scenes)) {sc.p = 0; sc.target = 0;} for (const o of Object.values(R.L)) {o.held = false; o.rel = 1;}
   S.mode = 'read'; S.pop = 0; S.popTarget = 0; S.theta = 0; S.turnT = -1; S.speaker = null; setLeaf(0);
   rightBase.material.map = R.tex.stage; rightBase.material.needsUpdate = true; controls(false); $('prog').style.width = '0';
-  setReading(true); S.user.dist = Math.min(S.user.dist, 4.7); $('hint').style.opacity = 1; $('pageTag').textContent = R.lesson.pageName; $('leafNo').textContent = R.lesson.pageName; tab('text'); setStep(2);
+  setReading(true); S.user = {...READ_VIEW}; $('hint').style.opacity = 1; $('pageTag').textContent = R.lesson.pageName; $('leafNo').textContent = R.lesson.pageName; tab('text'); setStep(2);
   const r = R; setTimeout(() => {if (R === r && S.mode === 'read' && S.theta < .01) turn(1);}, 700);
   if (R.lesson.paged) {S.fold = null; if (R.page !== 0) mountLayers(R.lesson.pages[0].layers); showPage(0);}
   else if ((R.qi || 0) < R.lesson.quiz.length) askQuiz(R.qi || 0);

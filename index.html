@@ -148,6 +148,10 @@
   .bookq button.bq-sub { margin-top: 8px; background: #efe3c8; color: #4a3a22; border: 1px solid #cdbb95; border-radius: 10px; padding: 6px 12px; font-size: 13px; } .bookq button.bq-sub:disabled { opacity: .5; }
   .bookq button.bq-next { width: 100%; margin-top: 10px; }
   .stage.point #gl { cursor: crosshair; }
+  /* reading: keep the pop-up page clear — replay button top-right, drag hint under the title, narration low and narrow */
+  .app.reading #readControls { top: 62px; right: 18px; left: auto; bottom: auto; transform: none; } .app.reading #readControls button { padding: 6px 12px; font-size: 13px; }
+  .app.reading .hint { left: 30px; top: 84px; bottom: auto; transform: none; font-size: 12px; opacity: .8; }
+  .app.reading .sub { bottom: 14px; width: min(560px, 86%); padding: 10px 16px; } .app.reading .sub .line { font-size: 15.5px; }
   #pageArt { display: none; } #pageArt.big { display: flex; position: fixed; inset: 5vh 5vw; z-index: 90; margin: 0; cursor: zoom-out; flex-direction: column; justify-content: center; background: #efe3c8; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 0 0 100vmax rgba(8, 12, 22, .8); } #pageArt.big img { max-height: 80vh; max-width: 100%; object-fit: contain; margin: 0 auto; } #pageArt figcaption { font-size: 13px; color: #6a5a45; padding-top: 6px; }
   #btnTurn { display: none; }
   .goalbox .gk { cursor: pointer; } .goalbox .gk::after { content: "　▾"; } .goalbox.mini .gk::after { content: "　▸ 點開看"; } .goalbox.mini ul { display: none; } .goalbox.mini { padding-bottom: 8px; }
@@ -268,10 +272,11 @@
     .panel.leafpage { order: 0; animation: none; box-shadow: none; min-height: 50vh; } .leafpage::before { display: none; } .leafpage .tabs { padding: 12px 16px 0; } .leafpage .pane { padding: 8px 16px 28px; overflow: visible; } .leafpage .pane.on#pane-text { overflow: visible; } .leafpage .textwrap { overflow: visible; } .bookq { max-height: none; }
     .tag .k, .hint { display: none; } .tag .t { font-size: 16px; }
     .steps { top: auto; bottom: 62px; right: auto; left: 50%; transform: translateX(-50%); } .steps button { padding: 4px 7px; font-size: 11px; }
+    .app.reading .steps { display: none; } .app.reading #readControls { top: auto; bottom: 10px; right: 10px; } .app.reading #readControls button { padding: 5px 10px; font-size: 12px; } .app.reading .sub { bottom: 52px; }
     .controls { bottom: 12px; gap: 6px; } .controls button { padding: 8px 12px; font-size: 13px; }
     .sub { bottom: 104px; padding: 10px 14px; } .sub .line { font-size: 15px; }
     .counter { top: 52px; padding: 6px 10px; } .counter .v { font-size: 18px; }
-    .maphead { padding: 8px 12px; } .maphead .t { font-size: 16px; } .mapnote { display: none; } .mapact { top: auto; bottom: 14px; right: 12px; } .maphead { left: 10px; right: 10px; max-width: none; } .maphead select { font-size: 14px; } .mapact button { padding: 6px 10px; font-size: 12px; }
+    .maphead { padding: 8px 12px; } .maphead .t { font-size: 16px; } .mapnote { display: none; } .mapact { top: 194px; right: 10px; } .maphead { left: 10px; right: 10px; max-width: none; } .maphead select { font-size: 14px; } .mapact button { padding: 6px 10px; font-size: 12px; }
     .dock { flex-direction: column; align-items: stretch; gap: 10px; bottom: 12px; } .mlabel b { font-size: 13px; } .mlabel span { font-size: 11px; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
