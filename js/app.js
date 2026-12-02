@@ -18,7 +18,7 @@ const onShelf = l => !l.custom || !l.grade || (l.grade === ST.shelf.grade && (ST
 const save = () => {try {localStorage.setItem('popisle-demo', JSON.stringify(ST));} catch (e) {}};
 const justGen = new Set();
 ST.custom = (ST.custom || []).filter(spec => {try {CUSTOM.push(Custom.build(spec)); return true;} catch (e) {delete ST.gen[spec.id]; return false;}});
-Custom.onArt = () => {if (typeof artCache !== 'undefined') for (const k in artCache) if (k.includes(':art')) delete artCache[k];};
+Custom.onArt = () => {if (typeof artCache !== 'undefined') for (const k in artCache) if (k.includes(':art')) delete artCache[k]; try {map3d.refreshCards();} catch (e) {}};
 ST.custom.forEach(sp => Custom.prepare(sp));
 // hosted page only: ask Claude (lesson analysis) and Claude voice. Both are optional; everything works without them.
 let SAMPLE = null, TTS = null, claudeVoice = false;
@@ -32,7 +32,7 @@ const aiBadges = () => {
   document.body.classList.toggle('has-ai', on);
 };
 AIConn.onNeedCode = aiBadges;
-AIConn.connect().then(x => {SAMPLE = x; aiBadges();}).catch(() => {});
+AIConn.connect().then(x => {SAMPLE = x; aiBadges(); if (typeof renderUnits === 'function') renderUnits();}).catch(() => {});
 try {if (window.claude && window.claude.use) window.claude.use('tts').then(x => {TTS = x; if (x) document.getElementById('navVoice').style.display = '';}).catch(() => {});} catch (e) {}
 
 // ---------------------------------------------------------------------------------------------- audio
@@ -621,10 +621,32 @@ $('goalBox').querySelector('.gk').onclick = () => $('goalBox').classList.toggle(
 $('pageArt').onclick = () => $('pageArt').classList.remove('big'); $('btnArt').onclick = () => $('pageArt').classList.add('big');
 const gradeOpts = () => `<optgroup label="國中">${Curri.GRADES.filter(g => Curri.stage(g) === '國中').map(g => `<option value="${g}">${Curri.SHORT(g)}</option>`).join('')}</optgroup><optgroup label="高中">${Curri.GRADES.filter(g => Curri.stage(g) === '高中').map(g => `<option value="${g}">${Curri.SHORT(g)}</option>`).join('')}</optgroup>`;
 const fillEd = (sel, grade, keep) => {const list = Curri.editionsFor(grade); sel.innerHTML = list.map(e => `<option value="${e}">${e === '不指定' ? '不指定（依課綱）' : e + '版'}</option>`).join(''); sel.value = list.includes(keep) ? keep : '不指定';};
-$('tpGrade').innerHTML = gradeOpts(); $('tpGrade').onchange = () => fillEd($('tpEd'), $('tpGrade').value, $('tpEd').value);
-const tpFromShelf = () => {$('tpGrade').value = ST.shelf.grade; fillEd($('tpEd'), ST.shelf.grade, ST.shelf.edition);};
+$('tpGrade').innerHTML = gradeOpts(); $('tpGrade').onchange = () => {fillEd($('tpEd'), $('tpGrade').value, $('tpEd').value); renderUnits();};
+// ---- unit picker: verified lists from units.js, otherwise the AI lists them (marked for checking)
+let tpUnit = null; const aiUnits = {};
+function renderUnits() {
+  const g = $('tpGrade').value, e = $('tpEd').value, sj = $('tpSubj').value, key = [g, e, sj].join('|'), box = $('tpUnits'), src = $('tpUnitSrc');
+  const found = Units.lookup(g, e, sj) || (aiUnits[key] ? {lists: [aiUnits[key]], verified: false} : null);
+  if (tpUnit && tpUnit.key !== key) {if ($('tpTopic').value.trim() === Units.strip(tpUnit.name)) $('tpTopic').value = ''; tpUnit = null;}
+  if (!found) {
+    src.textContent = ''; src.className = 'unitsrc';
+    box.innerHTML = `<div class="empty">內建目錄還沒有${Curri.SHORT(g)}・${Curri.edName(e)}・${sj}的課次（目前收錄國一上、下學期的國文、社會、自然）。${SAMPLE ? '<br><button id="tpUnitAI">請 AI 列出這個版本的單元</button>' : '<br>連上 AI 後，可以請 AI 列出單元；也可以直接在下面輸入主題。'}</div>`;
+    if (SAMPLE) $('tpUnitAI').onclick = async () => {const b = $('tpUnitAI'); b.disabled = true; b.textContent = 'AI 正在整理目錄……'; try {aiUnits[key] = await Custom.listUnits(SAMPLE, g, e, sj); renderUnits();} catch (er) {b.disabled = false; b.textContent = '沒有成功，再試一次（' + String(er && (er.code || er.message) || '').slice(0, 20) + '）';}};
+    return;
+  }
+  src.textContent = found.verified ? '來源：' + found.lists.map(l => (l.edition !== '三版本共同' ? l.edition + '版・' : '') + l.src).join('；') : found.lists[0].src; src.className = 'unitsrc' + (found.verified ? '' : ' ai');
+  box.innerHTML = found.lists.map((l, li) => l.groups.map(([gn, items], gi) => `<div class="ug">${found.lists.length > 1 ? l.edition + '版・' : ''}${esc(gn)}</div>` + items.map((it, ii) => `<button class="u${tpUnit && tpUnit.id === [li, gi, ii].join('-') ? ' on' : ''}" data-id="${li}-${gi}-${ii}">${esc(it)}</button>`).join('')).join('')).join('');
+  box.querySelectorAll('button.u').forEach(b => b.onclick = () => {
+    const [li, gi, ii] = b.dataset.id.split('-').map(Number), l = found.lists[li], [gn, items] = l.groups[gi], it = items[ii];
+    tpUnit = {key, id: b.dataset.id, edition: l.edition, group: gn, name: it, ai: !found.verified};
+    $('tpTopic').value = Units.strip(it).slice(0, 30); if (l.edition && Curri.editionsFor(g).includes(l.edition) && $('tpEd').value === '不指定') {$('tpEd').value = l.edition; tpUnit.key = [g, l.edition, sj].join('|');}
+    renderUnits(); AU.sfx.page();
+  });
+}
+$('tpSubj').onchange = renderUnits; $('tpEd').onchange = renderUnits; $('tpTopic').oninput = () => {if (tpUnit && $('tpTopic').value.trim() !== Units.strip(tpUnit.name)) {tpUnit = null; renderUnits();}};
+const tpFromShelf = () => {$('tpGrade').value = ST.shelf.grade; fillEd($('tpEd'), ST.shelf.grade, ST.shelf.edition); renderUnits();};
 const shelfFull = (g, e) => CUSTOM.filter(l => l.grade === g && (l.edition || '不指定') === (e || '不指定')).length >= 3;
-const tpFill = () => {$('tpGrade').value = '七下'; fillEd($('tpEd'), '七下', '康軒'); $('tpSubj').value = '自然'; $('tpTopic').value = '人體的器官認識'; $('tpInfo').textContent = '';}; $('tpExample').onclick = tpFill; tpFromShelf();
+const tpFill = () => {$('tpGrade').value = '七下'; fillEd($('tpEd'), '七下', '康軒'); $('tpSubj').value = '自然'; tpUnit = null; renderUnits(); $('tpTopic').value = '人體的器官認識'; $('tpInfo').textContent = '';}; $('tpExample').onclick = tpFill; tpFromShelf();
 $('aiCodeGo').onclick = () => {const c = $('aiCode').value.trim(); if (!c) return; AIConn.setCode(c); AIConn.state.needCode = false; $('aiCode').value = ''; aiBadges();};
 function initUpload() {
   $('subjChips').innerHTML = LESSONS.map(l => `<button data-id="${l.id}" class="${l.id === upSubj ? 'on' : ''}">${l.subject}・${l.title}${ST.gen[l.id] ? ' ✓' : ''}</button>`).join('');
@@ -681,13 +703,15 @@ $('btnTopic').onclick = async () => {
   if (upBusy) return; const topic = $('tpTopic').value.trim(), grade = $('tpGrade').value, edition = $('tpEd').value, subject = $('tpSubj').value, extra = $('tpExtra').value.trim();
   if (!topic) {$('tpInfo').textContent = '請先填主題。'; return;}
   if (shelfFull(grade, edition)) {$('tpInfo').textContent = `${Curri.SHORT(grade)}・${Curri.edName(edition)}的書架已經有 3 座島了（示範版上限）。換一個年級或版本，或按右上角「重置」。`; return;}
+  const unit = tpUnit && tpUnit.key.startsWith(grade + '|') && tpUnit.key.endsWith('|' + subject) && Units.strip(tpUnit.name) === topic ? tpUnit : null;
   AU.unlock(); upBusy = true; $('btnTopic').disabled = true; $('tpInfo').textContent = ''; initUploadSteps();
   const li = [...document.querySelectorAll('#genSteps li')], sleep = ms => new Promise(r => setTimeout(r, ms)), note = (i, t) => {li[i].querySelector('.r').textContent = t;};
   const stepDo = async (i, html, ms = 900) => {li[i].classList.add('act'); await sleep(ms); li[i].classList.remove('act'); li[i].classList.add('fin'); li[i].querySelector('.dot').textContent = '✓'; li[i].querySelector('.r').innerHTML = html; AU.sfx.ok();};
   const stop = msg => {li.forEach(l => l.classList.remove('act')); $('genLead').textContent = msg; upBusy = false; $('btnTopic').disabled = false;};
   $('genLead').textContent = `正在為「${topic}」查課綱、編教材……`;
-  await stepDo(0, `${Curri.GNAME[grade]}　·　${Curri.edName(edition)}　·　${subject}　·　主題：${esc(topic)}${extra ? '<br>補充：' + esc(extra) : ''}`, 500);
+  await stepDo(0, `${Curri.GNAME[grade]}　·　${Curri.edName(edition)}　·　${subject}　·　${unit ? '單元：' + esc(unit.name) : '主題：' + esc(topic)}${extra ? '<br>補充：' + esc(extra) : ''}`, 500);
   const found = Curri.lookup(topic, grade, subject, edition);
+  if (unit) {found.unit = `${unit.edition !== '三版本共同' ? unit.edition + '版' : ''}${Curri.SHORT(grade)}${subject}「${unit.name}」（${unit.group}）`; found.unitAI = unit.ai; found.finding = `已對應課本目錄：${found.unit}${unit.ai ? '，這份目錄是 AI 建議的，請核對' : ''}。` + found.finding;}
   await stepDo(1, found.hits.concat(found.prior || []).map(e => `<span class="tagc${e.grade === grade ? ' star' : ''}">${Curri.SHORT(e.grade)}｜${e.unit}</span>`).join('') + (found.hits.length ? '<br>金色＝這個學期的單元<br>' : '') + esc(found.finding) + (found.hits.length ? `<br><span style="color:var(--mute)">課綱學習內容：${found.hits.flatMap(e => e.codes.map(c => c.split(' ')[0])).slice(0, 10).join('、')}</span>` : ''), 1200);
   let spec = null, why = ''; li[2].classList.add('act');
   if (SAMPLE) {try {note(2, 'AI 正在依課綱範圍編寫課文……（大約需要半分鐘到一分鐘）'); spec = await Custom.fromTopic(SAMPLE, found, extra, n => note(2, `AI 正在寫第 ${n + 1} 頁……`)); why = `由 AI 依${Curri.SHORT(grade)}的課綱範圍${edition !== '不指定' ? '和' + edition + '版的教學順序' : ''}編寫，沒有照抄課本`;} catch (e) {why = 'AI 編寫沒有成功（' + String(e && (e.code || e.message) || '').slice(0, 30) + '）';}}
@@ -701,7 +725,7 @@ $('btnTopic').onclick = async () => {
   await Custom.prepare(spec);
   await stepDo(3, artThumbs(spec) + (nArt ? `${nArt} 張有標示的教學插圖，會變成每一頁立起來的紙雕` : '這次插圖沒有畫成功，先用符號紙雕代替'), 600);
   await stepDo(4, `開場旁白 ${spec.intro.length} 句　·　每頁 1 題，共 ${spec.pages.length} 題　·　測驗 ${spec.exam.length + 1} 題　·　重點整理 ${(spec.reveal.summary || []).length} 條`);
-  spec.grade = grade; spec.edition = edition; pending = spec; $('genLead').textContent = '生成完成。請老師核對內容，再發布到海圖。'; showConfirm(); upBusy = false; $('btnTopic').disabled = false;
+  spec.grade = grade; spec.edition = edition; if (unit) spec.unit = {name: unit.name, group: unit.group, ai: !!unit.ai}; pending = spec; $('genLead').textContent = '生成完成。請老師核對內容，再發布到海圖。'; showConfirm(); upBusy = false; $('btnTopic').disabled = false;
 };
 function initUploadSteps() {$('confirmBox').style.display = 'none'; document.querySelectorAll('#genSteps li').forEach((l, i) => {l.className = ''; l.querySelector('.dot').textContent = i + 1; l.querySelector('.r').innerHTML = '';}); $('btnToMap').style.display = 'none';}
 $('btnToMap').onclick = () => show('map');
@@ -748,8 +772,32 @@ function review(id) {
 $('rvClose').onclick = () => $('reviewCard').classList.remove('show');
 
 // ---- map (3D atlas, see map3d.js)
+// paper cards for a teacher's island: up to three pages, the AI illustration if there is one, otherwise the page's scene
+function islandCards(L) {
+  if (!L.pages) return [];
+  const pick = L.pages.length <= 3 ? L.pages.map((p, i) => i) : [0, Math.floor(L.pages.length / 2), L.pages.length - 1];
+  return pick.map(i => {
+    const pg = L.pages[i], c = document.createElement('canvas'); c.width = 512; c.height = 400; const x = c.getContext('2d');
+    const draw = () => {
+      x.clearRect(0, 0, 512, 400); x.save(); x.shadowColor = 'rgba(0,0,0,.25)'; x.shadowBlur = 10; x.shadowOffsetY = 4;
+      x.fillStyle = '#ffffff'; x.beginPath(); x.roundRect(10, 8, 492, 382, 26); x.fill(); x.restore();
+      x.fillStyle = '#f6edd6'; x.beginPath(); x.roundRect(24, 22, 464, 300, 16); x.fill();
+      const inner = document.createElement('canvas'); inner.width = 464; inner.height = 300; const ix = inner.getContext('2d'), em = (pg.emojis || '📖').split(' ').filter(Boolean);
+      if (pg.art && pg.art.svg) Custom.artPainter(pg.art.svg, em)(ix, 464, 300); else emojiPainter(em.slice(0, 4), .56)(ix, 464, 300);
+      x.drawImage(inner, 24, 22);
+      x.fillStyle = '#3b2f2a'; x.font = '700 40px "Noto Serif TC", serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText((pg.title || '').slice(0, 9), 256, 356);
+    };
+    draw(); return {id: L.id, canvas: c, redraw: draw};
+  });
+}
+function islandBanner(L) {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 172; const x = c.getContext('2d'), col = {'國文': '#b8342a', '自然': '#2f8f5e', '社會': '#b8862a'}[L.subject] || '#5a4ab8';
+  x.fillStyle = col; x.fillRect(0, 0, 512, 172); x.fillStyle = 'rgba(255,255,255,.9)'; x.fillRect(8, 8, 496, 156); x.fillStyle = col; x.fillRect(14, 14, 484, 144);
+  x.fillStyle = '#fffaf0'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '700 64px "Noto Serif TC", serif'; x.fillText(L.title.slice(0, 7), 256, 72); x.font = '30px sans-serif'; x.fillText((L.lessonNo || '').slice(0, 16), 256, 132);
+  return c;
+}
 const MAP_MUSIC = {scale: [392, 440, 523.3, 587.3, 659.3, 784], bpm: 108, tone: 'bell'};
-const map3d = Map3D({lessons: ALL, visible: onShelf, PLANNED, state: () => ST, justGen, sfx: AU.sfx, review, open: id => openLesson(id),
+const map3d = Map3D({lessons: ALL, visible: onShelf, cards: islandCards, banner: islandBanner, PLANNED, state: () => ST, justGen, sfx: AU.sfx, review, open: id => openLesson(id),
   upload: id => {upSubj = id; $('material').value = ''; tpFromShelf(); show('upload');},
   plan: P => {$('planK').textContent = `${P.subjectEn} · 規劃中`; $('planT').textContent = `${P.subject}島：${P.title}`; $('planB').innerHTML = P.body; $('planCard').classList.add('show');}});
 function renderShelf() {

@@ -91,15 +91,36 @@ const THEMES = {
     };
     camel(0xd9485a, 0); camel(0x4a8fd0, .7); camel(0xe8c46a, 1.4); rock(g, -2.2, .4, -.3, .3);
   },
-  custom(g, anim, lesson) {
-    const b = grp(g, -.2, .34, -.3, .25); put(b, G.box(2.5, .16, 1.7), 0xb8342a, 0, .08, 0);
-    const L = put(b, G.box(1.15, .1, 1.55), 0xfffaf0, -.6, .26, 0, {r: [0, 0, .12]}), R = put(b, G.box(1.15, .1, 1.55), 0xfffaf0, .6, .26, 0, {r: [0, 0, -.12]}); void L; void R;
-    for (let i = 0; i < 4; i++) {put(b, G.box(.8, .02, .08), 0x9fb0d6, -.6, .34 + (.07 - i * .0), -.5 + i * .3, {r: [0, 0, .12], noShadow: true}); put(b, G.box(.8, .02, .08), 0x9fb0d6, .6, .34, -.5 + i * .3, {r: [0, 0, -.12], noShadow: true});}
-    const pop = grp(b, 0, .3, -.1); put(pop, G.cone(.5, .9, 5), 0x6fae7a, -.5, .5, -.2); put(pop, G.cone(.35, .6, 5), 0x86c28f, .1, .36, -.3); put(pop, G.sph(.26), 0xffd84a, .7, .9, -.2, {mat: {emissive: 0xffc93a, emissiveIntensity: .5}}); anim.push(t => {pop.scale.y = 1 + Math.sin(t * 1.4) * .05;});
-    put(b, G.box(.16, .5, .04), 0xe8c46a, 1.0, .1, .86);
-    const p = grp(g, 1.7, .34, 1.2, -.6); put(p, G.cyl(.11, .11, 1.5, 6), 0xffcf4a, 0, .12, 0, {r: [0, 0, Math.PI / 2]}); put(p, G.cone(.11, .28, 6), 0xf2d2b0, .89, .12, 0, {r: [0, 0, -Math.PI / 2]}); put(p, G.cyl(.115, .115, .2, 6), 0xff8fa0, -.85, .12, 0, {r: [0, 0, Math.PI / 2]});
-    [[0x4a8fd0, 0], [0x6fd3a0, .22], [0xe8c46a, .44]].forEach(([c, y], i) => put(g, G.box(.9, .2, .65), c, -1.9, .44 + y, 1.3, {r: [0, i * .25, 0]}));
-    tree(g, 2.1, -1, 1); tree(g, -2.2, -.9, .9); rock(g, .9, .42, 2.1, .25);
+  custom(g, anim, lesson) {   // 老師的島：外觀依課程內容生成
+    let h = 0; for (const ch of (lesson.id + lesson.title)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const r = () => ((h = (h * 1664525 + 1013904223) >>> 0) / 4294967296), subj = lesson.subject;
+    // the lesson's own pictures, as standing paper cards in a little arc (illustrations if the AI drew them, else the page's scene)
+    const cards = (api.cards ? api.cards(lesson) : []).slice(0, 3), n = cards.length;
+    cards.forEach((cd, k) => {
+      const off = k - (n - 1) / 2, holder = grp(g, off * 1.95, .3, -.35 + Math.abs(off) * .55, -off * .42);
+      const tex = new THREE.CanvasTexture(cd.canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.56), new THREE.MeshStandardMaterial({map: tex, transparent: true, alphaTest: .05, side: THREE.DoubleSide, roughness: .9}));
+      card.position.y = 1.0; card.rotation.x = -.42; holder.add(card);
+      put(holder, G.box(.08, .7, .08), 0xc8b48a, -.62, .35, -.3, {r: [-.42, 0, 0]}); put(holder, G.box(.08, .7, .08), 0xc8b48a, .62, .35, -.3, {r: [-.42, 0, 0]});
+      anim.push(t => {card.rotation.z = Math.sin(t * 1.1 + k * 1.7) * .025; card.position.y = 1.0 + Math.sin(t * 1.4 + k) * .03;});
+      cardTex.push({tex, cd});
+    });
+    if (!n) {const b = grp(g, 0, .34, -.2); put(b, G.box(2, .14, 1.4), 0xb8342a, 0, .07, 0); put(b, G.box(.9, .08, 1.25), 0xfffaf0, -.47, .22, 0, {r: [0, 0, .12]}); put(b, G.box(.9, .08, 1.25), 0xfffaf0, .47, .22, 0, {r: [0, 0, -.12]});}
+    // title banner on a pole
+    if (api.banner) {const pole = grp(g, -2.3, .3, 1.35, .35); put(pole, G.cyl(.06, .06, 2.4, 6), 0x7a5a3a, 0, 1.2, 0);
+      const tex = new THREE.CanvasTexture(api.banner(lesson)); tex.colorSpace = THREE.SRGBColorSpace;
+      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.7, .57), new THREE.MeshStandardMaterial({map: tex, side: THREE.DoubleSide, roughness: .85})); flag.position.set(.88, 2.05, 0); pole.add(flag);
+      anim.push(t => {flag.rotation.y = Math.sin(t * 2.1) * .12;});}
+    // plants and props that fit the subject, placed around the back rim (never in front of the cards)
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI * (1.05 + i * .18) + (r() - .5) * .2, rad = 2.2 + r() * .45, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      if (subj === '自然') (i % 3 === 2 ? pine : tree)(g, x, z, .75 + r() * .35);
+      else if (subj === '社會') i % 2 ? palm(g, x, z, .7 + r() * .3) : rock(g, x, .45, z, .2 + r() * .15);
+      else (i % 2 ? pine : tree)(g, x, z, .7 + r() * .3);
+    }
+    if (subj === '自然') put(g, G.cyl(.55, .6, .06, 16), 0x5ec8e6, 1.9, .33, 1.3, {mat: {roughness: .2}});
+    else if (subj === '社會') {const hut = grp(g, 2.0, .3, 1.15, -.5); put(hut, G.box(.6, .45, .55), 0xf0d6a8, 0, .22, 0); put(hut, G.cone(.5, .4, 4), 0xc0503a, 0, .64, 0, {r: [0, Math.PI / 4, 0]});}
+    else {const ink = grp(g, 2.0, .3, 1.15, -.4); put(ink, G.cyl(.09, .11, .9, 8), 0xf4ead2, 0, .2, 0, {r: [0, 0, Math.PI / 2]}); put(ink, G.cyl(.12, .12, .12, 8), 0x8a3b2a, -.48, .2, 0, {r: [0, 0, Math.PI / 2]}); put(ink, G.cyl(.12, .12, .12, 8), 0x8a3b2a, .48, .2, 0, {r: [0, 0, Math.PI / 2]});}
   },
   math(g, anim) {   // 規劃中：可以動手摺的幾何
     const a = put(g, G.box(1.1, 1.1, 1.1), 0xffffff, -1, 1.2, 0), b = put(g, G.cone(.7, 1.3, 4), 0xffffff, .9, 1.2, -.7), c = put(g, G.sph(.6), 0xffffff, .8, 1.1, 1.1), d = put(g, new THREE.TorusGeometry(.5, .16, 6, 12), 0xffffff, -.3, 2.5, -.8);
@@ -119,7 +140,7 @@ const R0 = 3.2;
 const DEF = [{id: 'boat', x: -9.5, z: 1.5, top: 0x8fce86, rim: 0xecd9a6}, {id: 'water', x: 0, z: -7, top: 0x86cf9c, rim: 0xecd9a6}, {id: 'silk', x: 9.5, z: 1, top: 0xecc686, rim: 0xf5e2b4}, {id: 'english', x: 5.2, z: 9.5, top: 0xbcd0ea, rim: 0xd6e2f2}, {id: 'math', x: -5.2, z: 9.5, top: 0xbcd0ea, rim: 0xd6e2f2}];
 const ghostMat = new THREE.MeshBasicMaterial({color: 0xd8f1ff, transparent: true, opacity: .34, depthWrite: false}), ghostLine = new THREE.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: .8}), wireMat = new THREE.MeshBasicMaterial({color: 0xffffff, wireframe: true, transparent: true, opacity: .75});
 const SLOTS = [{x: 13.5, z: -8.5}, {x: 0, z: 2.2}, {x: -13.5, z: -8.5}];
-const SUBJ_TOP = {'國文': 0xf0b8a8, '自然': 0x9fdcc0, '社會': 0xf0d49a}, islands = [];
+const SUBJ_TOP = {'國文': 0xf0b8a8, '自然': 0x9fdcc0, '社會': 0xf0d49a}, islands = [], cardTex = [];
 function paintWater() {
   const pos = WATER.attributes.position, col = new Float32Array(pos.count * 3), deep = new THREE.Color(0x0f5fae), mid = new THREE.Color(0x1b8fd6), shallow = new THREE.Color(0x45cfd8), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {const x = waterBase[i * 3], z = waterBase[i * 3 + 2]; let d = 99; for (const q of islands) d = Math.min(d, Math.hypot(q.d.x - x, q.d.z - z) - R0); const k = clamp01(d / 2.4), far = clamp01((Math.hypot(x, z - 2) - 18) / 26); c.copy(shallow).lerp(mid, Math.min(1, k * 1.6)).lerp(deep, far * .9 + clamp01((d - 3) / 9) * .35); col.set([c.r, c.g, c.b], i * 3);}
@@ -143,7 +164,7 @@ DEF.forEach(d => makeIsland(d, api.lessons().find(l => l.id === d.id), api.PLANN
 function ensureCustom() {
   const vis = l => !api.visible || api.visible(l); let changed = false;
   for (const i of islands.slice()) if (i.lesson && i.lesson.custom && !(api.lessons().includes(i.lesson) && vis(i.lesson))) {
-    scene.remove(i.root); i.el.remove(); islands.splice(islands.indexOf(i), 1); if (P.docked === i) P.docked = null; if (P.target && P.target.isl === i) P.target = null; changed = true;
+    scene.remove(i.root); i.el.remove(); islands.splice(islands.indexOf(i), 1); for (let q = cardTex.length - 1; q >= 0; q--) if (cardTex[q].cd.id === i.d.id) cardTex.splice(q, 1); if (P.docked === i) P.docked = null; if (P.target && P.target.isl === i) P.target = null; changed = true;
   }
   for (const l of api.lessons()) if (l.custom && vis(l) && !islands.some(i => i.d.id === l.id)) {
     const used = islands.filter(i => i.lesson && i.lesson.custom).map(i => i.d.slot), n = SLOTS.findIndex((q, k) => !used.includes(k)); if (n < 0) break;
@@ -245,7 +266,9 @@ function frame(now) {
   camera.position.set(camT.x, 27 * fit, camT.z + 21 * fit); camera.lookAt(camT.x, 0, camT.z + 1);
   renderer.render(scene, camera);
 }
+function refreshCards() {for (const c of cardTex) {c.cd.redraw(); c.tex.needsUpdate = true;}}
 return {
+  refreshCards,
   enter() {const was = active; active = true; resize(); sync(true); if (!was) {last = performance.now(); requestAnimationFrame(frame);}},
   leave() {active = false; P.keys = {};}, sync: () => sync(true), get P() {return P;}, islands,
 };

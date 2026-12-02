@@ -74,10 +74,11 @@ const TOPIC_PROMPT = (q, brief, extra) => `你是台灣國中、高中的教材�
 - 「text」是你自己寫的課文：內容必須正確，並且只寫下面「課綱查詢結果」列出的範圍，不可超出這個年級的程度（高中可以比國中深入，但要配合年級），也不要寫成條列，要寫成學生讀得懂的短文，可以用生活中的例子或比喻開頭。
 - 不可照抄任何出版社課本的句子；用你自己的話寫。
 - 如果查詢結果涵蓋很多單元，請挑最核心的 4 個重點，各寫一頁，由整體到局部安排順序。
+- 國文科如果是一篇課文：古典作品（例如論語、唐詩、古文）可以引用原文，並附白話翻譯；現代作家的作品受著作權保護，不可抄錄原文，改寫成「導讀」：介紹作者與背景、用自己的話重述內容、分析寫作手法與主旨，並在 open 欄位以外的地方不要假裝是原文。
 
 ${SCHEMA.replace('PAGES', '4')}
 
-老師的需求：${q.grade ? Curri.GNAME[q.grade] + '，' : ''}${q.subject}科，${Curri.edName(q.edition)}，自編教材。主題：「${q.topic}」
+老師的需求：${q.grade ? Curri.GNAME[q.grade] + '，' : ''}${q.subject}科，${Curri.edName(q.edition)}，自編教材。主題：「${q.topic}」${q.unit ? '\n老師從課本目錄選的單元：' + q.unit + (q.unitAI ? '（這個單元名稱是 AI 建議的，若與該版本不符，請依主題編寫）' : '') : ''}
 查詢到的排課情形：${q.finding}
 課綱查詢結果（教材範圍以此為準）：
 ${brief}${extra ? '\n老師的補充說明：' + extra : ''}`;
@@ -102,6 +103,19 @@ async function fromAI(sample, text, title, images, onProgress, ctx) {
   if (images && images.length) opts.images = images;
   const res = await sample(PROMPT(title, clean, !!(images && images.length), ctx), opts), spec = normalise(res.text || '', {title, subject: subjOf(clean), text: clean});
   spec.origin = 'material'; return spec;
+}
+/** Ask the AI for the unit list of one edition / grade / subject (used when nothing verified is on file). */
+async function listUnits(sample, grade, edition, subject) {
+  const ed = edition && edition !== '不指定' ? edition + '版' : '依 108 課綱（不指定版本）';
+  const prompt = `請列出臺灣${Curri.GNAME[grade]}${subject}科（${ed}）課本的單元目錄，按教學順序。
+只輸出 JSON，不要其他文字：{"groups": [{"name": 大單元或分科名稱(例如「地理」「第一單元」), "items": [課名或章名，例如「第一課 夏夜」]}], "sure": true 或 false}
+- 只列你確定存在於這個版本的課次；不確定的版本細節就依 108 課綱列出這個學期應該教的主題，並把 sure 設為 false。
+- 不可編造頁碼或作者；總共 6 到 20 項。`;
+  const r = await sample(prompt, {modelTier: 'default', cache: {gcTime: 24 * 3600 * 1000}}), t = r.text || '', a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < 0) throw new Error('AI 沒有回傳目錄');
+  const j = JSON.parse(t.slice(a, b + 1)), groups = (Array.isArray(j.groups) ? j.groups : []).map(g => [S(g.name).slice(0, 16), arr(g.items, 20).map(x => S(x).slice(0, 30)).filter(Boolean)]).filter(g => g[1].length).slice(0, 6);
+  if (!groups.length) throw new Error('AI 的目錄是空的');
+  return {edition: edition || '不指定', src: 'AI 建議' + (j.sure ? '' : '（AI 不確定此版本細節，依課綱列出）') + '，請老師核對', groups, ai: true};
 }
 /** Topic only: the curriculum lookup result (Curri.lookup) sets the scope, the AI writes the lesson itself. */
 async function fromTopic(sample, found, extra, onProgress) {
@@ -202,6 +216,6 @@ function build(spec) {
     predict: {q: spec.predict.q, opts: spec.predict.opts, hit: spec.predict.hit || pages[0].keyTerms[0] || spec.title, hitMsg: '✓ 你的猜測和課文的方向一致！', missMsg: '和你想的不太一樣？比較一下你的猜測和課文的說法。'},
     quiz: pages.map(p => p.q), reveal: {title: spec.reveal.title, body: spec.reveal.body, quote: '', summary: spec.reveal.summary || []}, exam: spec.exam.map(q => ({tag: q.tag, q: q.q || q.stem, opts: q.opts, ans: q.ans, why: q.why})), open: spec.open, model: spec.model};
 }
-const api = {artPainter, fromRules, fromAI, fromTopic, drawArt, prepare, build, sentences, svgUrl, curriOf, cleanSvg, onArt: null};
+const api = {artPainter, listUnits, fromRules, fromAI, fromTopic, drawArt, prepare, build, sentences, svgUrl, curriOf, cleanSvg, onArt: null};
 return api;
 })();
