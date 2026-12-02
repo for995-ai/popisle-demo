@@ -85,6 +85,13 @@
   .maphead .k { font-size: 11px; color: var(--mute); }
   .maphead .t { font-size: 20px; font-weight: 700; margin-top: 3px; }
   .maphead .t b { color: var(--gold); }
+  .maphead .shelf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; } .maphead select, .forrow select { pointer-events: auto; font: inherit; font-size: 16px; font-weight: 700; color: var(--ink); background: rgba(255, 255, 255, .08); border: 1px solid rgba(232, 196, 106, .55); border-radius: 10px; padding: 4px 8px; cursor: pointer; } .maphead select option, .forrow select option, .maphead optgroup, .forrow optgroup { color: #1a2236; } .maphead .t b { font-size: 15px; } .shinfo { font-size: 12px; color: var(--gold); margin-top: 5px; }
+  .forrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: rgba(232, 196, 106, .08); border: 1px solid rgba(232, 196, 106, .35); border-radius: 12px; padding: 10px 14px; margin: 4px 0 14px; } .forrow > span { font-size: 11px; color: var(--gold); letter-spacing: .08em; } .forrow label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mute); } .forrow select { font-size: 14px; }
+  .aicode { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--gold); margin: -4px 0 12px; } .aicode input { width: 150px; margin: 0; padding: 6px 10px; background: #1d2433; color: var(--ink); border: 1px solid var(--edge); border-radius: 10px; } .aicode button { padding: 5px 14px; }
+  .demonote { border-color: rgba(232, 196, 106, .5); font-size: 13.5px; line-height: 1.7; } .simtag { align-self: center; font-size: 11px; color: #1a2236; background: var(--gold); border-radius: 999px; padding: 2px 9px; font-weight: 700; }
+  #boot { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0d1a3a; color: #f3ead3; transition: opacity .5s; } #boot.done { opacity: 0; pointer-events: none; }
+  #boot .bk { width: 64px; height: 46px; position: relative; perspective: 200px; } #boot .bk i { position: absolute; top: 0; width: 32px; height: 46px; background: #f3ead3; border-radius: 3px; } #boot .bk i:first-child { left: 0; } #boot .bk i:nth-child(2) { left: 32px; background: #e8c46a; } #boot .bk i:last-child { left: 32px; transform-origin: 0 50%; animation: bootflip 1.1s ease-in-out infinite; background: #fffaf0; }
+  @keyframes bootflip { to { transform: rotateY(-180deg); } } #boot .bt { font: 700 22px "Noto Serif TC", serif; letter-spacing: .1em; } #boot .bs { font-size: 13px; color: #9fb0d0; }
   .mapnote { font-size: 12.5px; color: var(--mute); line-height: 1.7; margin-top: 6px; }
   .mapact { position: absolute; right: 20px; top: 18px; display: flex; gap: 8px; }
   .dock { position: absolute; left: 50%; bottom: 22px; transform: translate(-50%, 140%); transition: transform .35s cubic-bezier(.3, 1.4, .5, 1); width: min(620px, 94%); background: rgba(11, 24, 54, .94); border: 2px solid var(--gold); border-radius: 20px; padding: 14px 18px; display: flex; gap: 16px; align-items: center; justify-content: space-between; box-shadow: 0 12px 30px rgba(0, 30, 70, .45); }
@@ -264,13 +271,14 @@
     .controls { bottom: 12px; gap: 6px; } .controls button { padding: 8px 12px; font-size: 13px; }
     .sub { bottom: 104px; padding: 10px 14px; } .sub .line { font-size: 15px; }
     .counter { top: 52px; padding: 6px 10px; } .counter .v { font-size: 18px; }
-    .maphead { padding: 8px 12px; } .maphead .t { font-size: 16px; } .mapnote { display: none; } .mapact { top: 70px; right: 12px; } .mapact button { padding: 6px 10px; font-size: 12px; }
+    .maphead { padding: 8px 12px; } .maphead .t { font-size: 16px; } .mapnote { display: none; } .mapact { top: auto; bottom: 14px; right: 12px; } .maphead { left: 10px; right: 10px; max-width: none; } .maphead select { font-size: 14px; } .mapact button { padding: 6px 10px; font-size: 12px; }
     .dock { flex-direction: column; align-items: stretch; gap: 10px; bottom: 12px; } .mlabel b { font-size: 13px; } .mlabel span { font-size: 11px; }
   }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
 </style>
 </head>
 <body>
+<div id="boot"><div class="bk"><i></i><i></i><i></i></div><div class="bt">翻頁島</div><div class="bs">正在攤開立體書……第一次開啟需要幾秒</div></div>
 <div class="top">
   <div class="brand" id="navHome"><b>翻頁島</b><span class="mono">PopIsle · Demo</span></div>
   <button id="navUpload">老師上傳</button>
@@ -295,14 +303,16 @@
 <section class="scr scroll" id="scrUpload"><div class="upwrap">
   <div class="box">
     <h2>老師建立一課</h2>
+    <div class="forrow"><span class="mono">這一課給</span><label>年級<select id="tpGrade"></select></label><label>教材版本<select id="tpEd"></select></label></div>
     <div class="chips" id="modeChips"><button data-m="topic" class="on">只給主題，AI 查課綱自編</button><button data-m="mat">上傳現成教材</button></div>
+    <div class="aicode" id="aiCodeRow" style="display:none"><span>這個網站的 AI 需要使用碼（向平台管理者索取）：</span><input id="aiCode" type="password" autocomplete="off" placeholder="AI 使用碼"><button id="aiCodeGo">確認</button></div>
     <div id="paneTopic">
-      <div class="sub2">沒有現成教材也可以。告訴 AI 年級、科目和主題，它會先查這個年級的課綱範圍和各版本的排課，再自己編寫課文、畫每一頁的插圖、出題，生成一本立體故事書。</div>
-      <div class="trow"><label class="fl">年級<select id="tpGrade"></select></label><label class="fl">科目<select id="tpSubj"><option>自然</option><option>國文</option><option>社會</option></select></label></div>
+      <div class="sub2">沒有現成教材也可以。選好年級和版本，告訴 AI 科目和主題，它會先查這個年級的課綱範圍和版本的排課，再自己編寫課文、畫每一頁的插圖、出題，生成一本立體故事書。</div>
+      <label class="fl">科目<select id="tpSubj"><option>自然</option><option>國文</option><option>社會</option></select></label>
       <label class="fl">主題<input id="tpTopic" maxlength="30" placeholder="例如：人體的器官認識"></label>
       <label class="fl">補充說明（可不填）<input id="tpExtra" maxlength="80" placeholder="例如：多用生活中的例子；班上程度普通"></label>
       <div class="uprow"><button id="tpExample">填入範例</button><span class="grow" id="tpInfo"></span><button class="primary" id="btnTopic">查課綱並生成 →</button></div>
-      <div class="fine">・<span id="aiBadge2">這個版本沒有連上 AI：只能示範內建的範例主題「人體的器官認識」。線上版可以輸入任何主題。</span><br>・課綱索引目前收錄國中七年級自然（生物）。其他年級和科目，AI 會依它對 108 課綱的了解編寫，並提醒老師核對。<br>・AI 用自己的話編寫，不會照抄出版社課本；發布前請老師確認內容正確。</div>
+      <div class="fine">・<span id="aiBadge2">這個版本沒有連上 AI：只能示範內建的範例主題「人體的器官認識」。線上版可以輸入任何主題。</span><br>・可選國一到高三、康軒／南一／翰林（國中）或龍騰／翰林／南一／三民／泰宇（高中）。課綱索引目前收錄國中七年級自然（生物）；其他年級和科目，AI 會依 108 課綱和所選版本編寫，並提醒老師核對。<br>・AI 用自己的話編寫，不會照抄出版社課本；發布前請老師確認內容正確。</div>
     </div>
     <div id="paneMat" style="display:none">
     <div class="sub2">貼上課文，或上傳檔案（.txt、.docx、課本頁面的照片）。AI 會整理課文、分頁、配場景、出題，生成一本立體故事書。也可以直接用下面三課範例。</div>
@@ -329,7 +339,7 @@
 <section class="scr" id="scrMap">
   <canvas id="map3d"></canvas>
   <div id="mapLabels"></div>
-  <div class="maphead"><div class="k mono">Learning atlas · 學習海圖</div><div class="t">七年級上學期　<b id="mapCount"></b></div><div class="mapnote" id="mapNote"></div></div>
+  <div class="maphead"><div class="k mono">Learning atlas · 學習海圖 · 我的書架</div><div class="t shelf"><select id="shGrade" aria-label="年級"></select><select id="shEd" aria-label="教材版本"></select><b id="mapCount"></b></div><div class="shinfo" id="shInfo"></div><div class="mapnote" id="mapNote"></div></div>
   <div class="mapact"><button id="mapUpload">＋ 上傳教材</button><button id="mapAll">載入三課範例</button></div>
   <div class="dock" id="dock"><div><div class="k mono" id="dockK"></div><div class="t" id="dockT"></div><div class="b" id="dockB"></div></div><div class="dbtns"><button id="dockReview" style="display:none">複習一題</button><button class="primary" id="dockGo"></button></div></div>
   <div class="card" id="reviewCard"><div class="n mono" id="rvK"></div><h3 id="rvQ" style="font-size:18px;line-height:1.6"></h3><div id="rvOpts"></div><div class="fb" id="rvF"></div><button class="go" id="rvClose">關閉</button></div>
@@ -401,6 +411,7 @@
 <script src="js/art.js"></script>
 <script src="js/lessons.js"></script>
 <script src="js/voice.js"></script>
+<script src="js/ai.js"></script>
 <script src="js/curriculum.js"></script>
 <script src="js/demo_organs.js"></script>
 <script src="js/custom.js"></script>

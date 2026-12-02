@@ -45,23 +45,42 @@ const INDEX = [
     codes: ['Bc-Ⅳ-3 植物利用葉綠體進行光合作用，將二氧化碳和水轉變成醣類養分', 'Db-Ⅳ-6 植物體根、莖、葉、花、果實內的維管束具有運輸功能'],
     scope: '植物在葉綠體進行光合作用，把二氧化碳和水變成葡萄糖和氧氣。維管束的木質部運水、韌皮部運養分；氣孔是氣體進出和蒸散的門戶。'},
 ];
-const GRADES = ['七上', '七下', '八上', '八下', '九上', '九下'];
-const GNAME = {'七上': '國一上學期', '七下': '國一下學期', '八上': '國二上學期', '八下': '國二下學期', '九上': '國三上學期', '九下': '國三下學期'};
-/** Look a topic up. Returns the matching units, split into "this semester" and "other semesters", plus a plain-language finding for the teacher. */
-function lookup(topic, grade, subject) {
-  const t = String(topic || ''), broad = /人體|身體/.test(t) && /器官|系統|構造|認識/.test(t) || /^(人體)?器官(系統)?(認識|介紹)?$/.test(t.trim());
+// ---- grades and textbook editions the teacher / student can pick
+const GRADES = ['七上', '七下', '八上', '八下', '九上', '九下', '高一上', '高一下', '高二上', '高二下', '高三上', '高三下'];
+const GNAME = {'七上': '國一上學期', '七下': '國一下學期', '八上': '國二上學期', '八下': '國二下學期', '九上': '國三上學期', '九下': '國三下學期',
+  '高一上': '高一上學期', '高一下': '高一下學期', '高二上': '高二上學期', '高二下': '高二下學期', '高三上': '高三上學期', '高三下': '高三下學期'};
+const SHORT = g => (GNAME[g] || g).replace('學期', '');
+const stage = g => /^高/.test(g) ? '高中' : '國中';
+// the publishers schools mostly choose from; "不指定" means follow the curriculum guideline only
+const EDITIONS = {'國中': ['康軒', '南一', '翰林'], '高中': ['龍騰', '翰林', '南一', '三民', '泰宇']};
+const editionsFor = g => ['不指定'].concat(EDITIONS[stage(g)]);
+const edName = e => !e || e === '不指定' ? '不指定版本' : e + '版';
+/** Look a topic up. Returns the matching units, the semester finding for the teacher, and whether the index really covers this grade. */
+function lookup(topic, grade, subject, edition) {
+  const t = String(topic || ''), ed = edition && edition !== '不指定' ? edition : '', who = ed ? `${ed}版` : ALLPUB, hs = stage(grade) === '高中';
+  const broad = /人體|身體/.test(t) && /器官|系統|構造|認識/.test(t) || /^(人體)?器官(系統)?(認識|介紹)?$/.test(t.trim());
   let hits = INDEX.filter(e => e.subject === subject).map(e => ({e, score: e.keys.reduce((s, k) => s + (t.includes(k) ? k.length : 0), 0) + (t.includes(e.unit.slice(0, 2)) ? 1 : 0)})).filter(x => x.score > 0 && !(broad && !x.e.human)).sort((a, b) => b.score - a.score).map(x => x.e);
-  if (broad) hits = INDEX.filter(e => e.human);
-  const narrow = hits.filter(e => !broad || e.id !== 'level'), same = hits.filter(e => e.grade === grade), other = hits.filter(e => e.grade !== grade);
+  if (broad && subject === '自然') hits = INDEX.filter(e => e.human);
+  const edNote = ed && !EDITIONS[stage(grade)].includes(ed) ? `（${ed}不是${stage(grade)}常見的版本，已改依課綱編寫。）` : '';
+  // the index only holds 國中 七年級自然; for 高中 the 國中 units are background, not the scope
+  if (hs) {
+    const finding = (hits.length ? `國中已經學過相關單元（${[...new Set(hits.map(e => SHORT(e.grade) + '「' + e.unit + '」'))].slice(0, 3).join('、')}），${SHORT(grade)}要在這個基礎上加深。` : '') + `內建的課綱索引還沒有收錄高中，AI 會依 108 課綱高中階段${ed ? '和' + ed + '版的教學順序' : ''}編寫，請老師發布前核對範圍。` + edNote;
+    return {topic: t, grade, subject, edition: ed || '不指定', broad, hits: [], prior: hits.slice(0, 4), finding, covered: false};
+  }
+  const same = hits.filter(e => e.grade === grade), other = hits.filter(e => e.grade !== grade);
   let finding;
-  if (!hits.length) finding = `內建的課綱索引裡沒有找到「${t}」（目前只收錄國中七年級自然）。AI 會依它對 108 課綱的了解來編寫，請老師發布前核對範圍。`;
-  else if (broad) finding = `「人體的器官」在 ${ALLPUB}都分散在好幾個單元：消化、循環、神經、內分泌、呼吸、排泄排在${GNAME['七上']}（第一冊），${GNAME['七下']}教的是生殖系統。${grade === '七下' ? '所以這份自編教材會當成「七上器官系統的統整複習」，挑最核心的幾個系統來寫。' : ''}`;
-  else if (same.length && !other.length) finding = `找到了：${ALLPUB}都把這個主題排在${GNAME[grade]}。`;
-  else if (!same.length) finding = `注意：${ALLPUB}把這個主題排在${[...new Set(other.map(e => GNAME[e.grade]))].join('、')}，不在${GNAME[grade]}。教材會依課綱的範圍編寫，可以當成${GRADES.indexOf(grade) > GRADES.indexOf(other[0].grade) ? '複習' : '預習'}教材。`;
+  if (!hits.length) finding = `內建的課綱索引裡沒有找到「${t}」（目前只收錄國中七年級自然）。AI 會依 108 課綱${ed ? '和' + ed + '版的教學順序' : ''}編寫，請老師發布前核對範圍。`;
+  else if (broad) finding = `「人體的器官」在${who}都分散在好幾個單元：消化、循環、神經、內分泌、呼吸、排泄排在${GNAME['七上']}（第一冊），${GNAME['七下']}教的是生殖系統。${grade === '七下' ? '所以這份自編教材會當成「七上器官系統的統整複習」，挑最核心的幾個系統來寫。' : grade !== '七上' ? `${SHORT(grade)}可以當成複習教材。` : ''}`;
+  else if (same.length && !other.length) finding = `找到了：${who}都把這個主題排在${GNAME[grade]}。`;
+  else if (!same.length) finding = `注意：${who}把這個主題排在${[...new Set(other.map(e => GNAME[e.grade]))].join('、')}，不在${GNAME[grade]}。教材會依課綱的範圍編寫，可以當成${GRADES.indexOf(grade) > GRADES.indexOf(other[0].grade) ? '複習' : '預習'}教材。`;
   else finding = `這個主題橫跨兩個學期：${GNAME[grade]}有「${same.map(e => e.unit).join('、')}」，其他學期有「${other.map(e => e.unit).join('、')}」。`;
-  return {topic: t, grade, subject, broad, hits: hits.slice(0, broad ? 9 : 4), finding, narrowCount: narrow.length};
+  return {topic: t, grade, subject, edition: ed || '不指定', broad, hits: hits.slice(0, broad ? 9 : 4), prior: [], finding: finding + edNote, covered: hits.length > 0};
 }
 /** The scope block handed to the AI. */
-const brief = r => r.hits.length ? r.hits.map(e => `【${e.grade}｜${e.unit}】課綱學習內容：${e.codes.join('；')}。這個年級教到的範圍：${e.scope}`).join('\n') : '（索引沒有資料，請依你對臺灣 108 課綱國中階段的了解，自行界定這個年級的範圍，不要超出國中程度。）';
-return {INDEX, GRADES, GNAME, lookup, brief};
+const brief = r => {
+  const lvl = stage(r.grade) === '高中' ? '高中' : '國中', edLine = r.edition && r.edition !== '不指定' ? `老師使用${r.edition}版的課本：請依${r.edition}版在${SHORT(r.grade)}的教學順序和用語來安排；如果你不確定該版本的細節，就依 108 課綱，不要編造版本或頁碼。\n` : '';
+  if (r.hits.length) return edLine + r.hits.map(e => `【${e.grade}｜${e.unit}】課綱學習內容：${e.codes.join('；')}。這個年級教到的範圍：${e.scope}`).join('\n');
+  return edLine + `（索引沒有${SHORT(r.grade)}的資料。請依你對臺灣 108 課綱${lvl}階段的了解，界定${SHORT(r.grade)}${r.subject}科這個主題的範圍，不要超出${lvl}程度。）` + (r.prior && r.prior.length ? '\n學生在國中已學過：' + r.prior.map(e => e.unit + '：' + e.scope).join(' ') + '\n請在這個基礎上加深，不要只是重複國中內容。' : '');
+};
+return {INDEX, GRADES, GNAME, SHORT, EDITIONS, stage, editionsFor, edName, lookup, brief};
 })();

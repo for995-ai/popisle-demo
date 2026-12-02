@@ -63,20 +63,21 @@ const HEAD = `只輸出一個 JSON 物件，不要任何其他文字、不要 ma
 - 先用故事和懸念引起好奇，再讀課文；每一頁只講一個重點；每頁結尾用一個問題讓學生回想；最後用生活情境檢查能不能活用。
 - 提問的錯誤選項要用學生常見的迷思概念，不要用一看就錯的選項。
 - 重點詞 terms 的 w 必須逐字出現在同一頁的 text 裡。`;
-const PROMPT = (title, text, hasImage) => `你是台灣國中小的教材設計師，要把老師上傳的教材，改編成一本「立體故事書互動課程」。${HEAD}
+const PROMPT = (title, text, hasImage, ctx) => `你是台灣國中、高中的教材設計師，要把老師上傳的教材，改編成一本「立體故事書互動課程」。${HEAD}${ctx && ctx.grade ? `
+- 這份教材給${Curri.GNAME[ctx.grade]}的學生${ctx.edition && ctx.edition !== '不指定' ? '（學校用' + ctx.edition + '版）' : ''}，用語和題目難度要配合這個年級。` : ''}
 - 「text」是你整理過的課文：忠於教材內容，不可加入教材沒有的事實；刪掉贅字、把句子整理清楚。古文請保留原文句子，並在 plain 欄位附白話翻譯。
 
 ${SCHEMA.replace('PAGES', '3~5')}
 
 ${title ? '老師給的課名：' + title + '\n' : ''}${hasImage ? '教材在附上的圖片裡，請先讀出圖片中的課文內容再設計。' : ''}${text ? '教材原文：\n"""\n' + text + '\n"""' : ''}`;
-const TOPIC_PROMPT = (q, brief, extra) => `你是台灣國中的教材設計師。老師沒有現成的教材，只給了一個主題，請你「自編」一課教材，做成一本「立體故事書互動課程」。${HEAD}
-- 「text」是你自己寫的課文：內容必須正確，並且只寫下面「課綱查詢結果」列出的範圍，不可超出這個年級的程度，也不要寫成條列，要寫成學生讀得懂的短文，可以用生活中的例子或比喻開頭。
+const TOPIC_PROMPT = (q, brief, extra) => `你是台灣國中、高中的教材設計師。老師沒有現成的教材，只給了一個主題，請你「自編」一課教材，做成一本「立體故事書互動課程」。${HEAD}
+- 「text」是你自己寫的課文：內容必須正確，並且只寫下面「課綱查詢結果」列出的範圍，不可超出這個年級的程度（高中可以比國中深入，但要配合年級），也不要寫成條列，要寫成學生讀得懂的短文，可以用生活中的例子或比喻開頭。
 - 不可照抄任何出版社課本的句子；用你自己的話寫。
 - 如果查詢結果涵蓋很多單元，請挑最核心的 4 個重點，各寫一頁，由整體到局部安排順序。
 
 ${SCHEMA.replace('PAGES', '4')}
 
-老師的需求：${q.grade ? Curri.GNAME[q.grade] + '，' : ''}${q.subject}科，自編教材。主題：「${q.topic}」
+老師的需求：${q.grade ? Curri.GNAME[q.grade] + '，' : ''}${q.subject}科，${Curri.edName(q.edition)}，自編教材。主題：「${q.topic}」
 查詢到的排課情形：${q.finding}
 課綱查詢結果（教材範圍以此為準）：
 ${brief}${extra ? '\n老師的補充說明：' + extra : ''}`;
@@ -96,10 +97,10 @@ function normalise(raw, fb) {
     reveal: {title: S((j.reveal || {}).title || '答案揭曉'), body: S((j.reveal || {}).body), summary: arr((j.reveal || {}).summary, 4).map(S)}};
 }
 const progress = cb => ({text: t}) => {if (cb && t) cb((t.match(/"narration"/g) || []).length);};
-async function fromAI(sample, text, title, images, onProgress) {
+async function fromAI(sample, text, title, images, onProgress, ctx) {
   const clean = (text || '').replace(/[【】]/g, '').slice(0, 3000), opts = {modelTier: 'default', cache: false, onText: progress(onProgress)};
   if (images && images.length) opts.images = images;
-  const res = await sample(PROMPT(title, clean, !!(images && images.length)), opts), spec = normalise(res.text || '', {title, subject: subjOf(clean), text: clean});
+  const res = await sample(PROMPT(title, clean, !!(images && images.length), ctx), opts), spec = normalise(res.text || '', {title, subject: subjOf(clean), text: clean});
   spec.origin = 'material'; return spec;
 }
 /** Topic only: the curriculum lookup result (Curri.lookup) sets the scope, the AI writes the lesson itself. */
@@ -107,7 +108,7 @@ async function fromTopic(sample, found, extra, onProgress) {
   const res = await sample(TOPIC_PROMPT(found, Curri.brief(found), extra), {modelTier: 'default', cache: false, onText: progress(onProgress)}), spec = normalise(res.text || '', {title: found.topic.slice(0, 12), subject: found.subject, text: ''});
   spec.origin = 'topic'; spec.subject = found.subject; spec.curri = curriOf(found); return spec;
 }
-const curriOf = f => ({topic: f.topic, grade: f.grade, finding: f.finding, units: f.hits.map(e => ({grade: e.grade, unit: e.unit, codes: e.codes.map(c => c.split(' ')[0])}))});
+const curriOf = f => ({topic: f.topic, grade: f.grade, edition: f.edition, finding: f.finding, units: f.hits.map(e => ({grade: e.grade, unit: e.unit, codes: e.codes.map(c => c.split(' ')[0])}))});
 
 // ---- illustrations: the AI draws one labelled paper-cut SVG per page; we clean it, rasterise it, and stand it up as the main layer
 const ART = {}, hash = str => {let h = 5381; for (let i = 0; i < str.length; i++) h = (h * 33 ^ str.charCodeAt(i)) >>> 0; return h.toString(36);};
@@ -193,7 +194,7 @@ function build(spec) {
     return {title: p.title, point, art: hasArt ? {name: p.art.name, svg: p.art.svg} : null, layers: defs, text: segs, plain: p.plain || '', narration: p.narration, keyTerms: p.terms.map(t => t.w.slice(0, 6)), emojis: [...(sc.back || []), ...sc.mid, ...(sc.front || [])].join(' '),
       q: {tag: `第 ${pi + 1} 頁 · 讀完想一想`, stem: p.q.stem, opts: p.q.opts, ans: p.q.ans, ok: p.q.ok, hints: p.q.opts.map(() => p.q.hint), run, wait: 3}};
   });
-  return {id: spec.id, custom: true, paged: true, by: spec.by, subject: spec.subject, subjectEn: 'TEACHER', lessonNo: spec.origin === 'topic' ? 'AI 自編' : '老師自編', curri: spec.curri || null, title: spec.title, pageName: '第 1 頁', cover: base.cover, accent: base.accent, stage: base.stage, island: base.island,
+  return {id: spec.id, custom: true, paged: true, by: spec.by, subject: spec.subject, subjectEn: 'TEACHER', lessonNo: (spec.grade ? Curri.SHORT(spec.grade) + '・' + (spec.edition && spec.edition !== '不指定' ? spec.edition + '版・' : '') : '') + (spec.origin === 'topic' ? 'AI 自編' : '老師自編'), grade: spec.grade || '', edition: spec.edition || '', curri: spec.curri || null, title: spec.title, pageName: '第 1 頁', cover: base.cover, accent: base.accent, stage: base.stage, island: base.island,
     source: spec.origin === 'topic' ? '老師只給主題，教材由 AI 對照 108 課綱的範圍自編' + (spec.curri && spec.curri.units.length ? '（' + spec.curri.units.slice(0, 4).map(u => u.grade + ' ' + u.unit).join('、') + '）' : '') + '，插圖由 AI 繪製，發布前經老師確認。' : spec.by === 'ai' ? '課文、提問與解釋由 AI 依老師上傳的教材整理，發布前經老師確認。' : '課文是老師上傳的原文；提問由規則自動產生（課文填空）。', material: spec.text, outline: pages.map(p => p.title), music: base.music, who: {'旁白': '#8a7d6a'},
     layers: pages[0].layers, pages, teaser: {scenes: {read: []}, beats: spec.intro.map((t, i) => ({scene: 'read', who: '旁白', text: t, cam: i % 2 ? 'push' : 'stage'})), hook: spec.hook},
     keyTerms: pages[0].keyTerms, text: pages[0].text, gloss, fx, goals: spec.goals,

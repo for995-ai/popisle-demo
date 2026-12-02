@@ -140,8 +140,18 @@ function makeIsland(d, lesson, plan) {
   real.visible = false; islands.push(isl); return isl;
 }
 DEF.forEach(d => makeIsland(d, api.lessons().find(l => l.id === d.id), api.PLANNED.find(p => p.id === d.id)));
-function ensureCustom() {let added = false; for (const l of api.lessons()) if (l.custom && !islands.some(i => i.d.id === l.id)) {const n = islands.filter(i => i.lesson && i.lesson.custom).length; if (n >= SLOTS.length) break; makeIsland({id: l.id, x: SLOTS[n].x, z: SLOTS[n].z, top: SUBJ_TOP[l.subject] || 0xd9c8f0, rim: 0xf3e6c8}, l, null); added = true;} if (added) paintWater();}
-ensureCustom(); paintWater();
+function ensureCustom() {
+  const vis = l => !api.visible || api.visible(l); let changed = false;
+  for (const i of islands.slice()) if (i.lesson && i.lesson.custom && !(api.lessons().includes(i.lesson) && vis(i.lesson))) {
+    scene.remove(i.root); i.el.remove(); islands.splice(islands.indexOf(i), 1); if (P.docked === i) P.docked = null; if (P.target && P.target.isl === i) P.target = null; changed = true;
+  }
+  for (const l of api.lessons()) if (l.custom && vis(l) && !islands.some(i => i.d.id === l.id)) {
+    const used = islands.filter(i => i.lesson && i.lesson.custom).map(i => i.d.slot), n = SLOTS.findIndex((q, k) => !used.includes(k)); if (n < 0) break;
+    makeIsland({id: l.id, slot: n, x: SLOTS[n].x, z: SLOTS[n].z, top: SUBJ_TOP[l.subject] || 0xd9c8f0, rim: 0xf3e6c8}, l, null); changed = true;
+  }
+  if (changed) paintWater();
+}
+paintWater();
 // dotted sea route between the islands
 const dots = []; for (let i = 0; i < DEF.length; i++) {const a = DEF[i], b = DEF[(i + 1) % DEF.length], mx = (a.x + b.x) / 2 * .8, mz = (a.z + b.z) / 2 * .8; for (let k = 1; k < 10; k++) {const t = k / 10, x = (1 - t) * (1 - t) * a.x + 2 * t * (1 - t) * mx + t * t * b.x, z = (1 - t) * (1 - t) * a.z + 2 * t * (1 - t) * mz + t * t * b.z; if (DEF.every(q => Math.hypot(q.x - x, q.z - z) > R0 + .9)) dots.push(put(scene, G.sph(.11, 0), 0xffffff, x, .1, z, {noShadow: true}));}}
 for (let i = 0; i < 10; i++) {const a = rnd() * 6.28, r = 14 + rnd() * 9, x = Math.cos(a) * r, z = Math.sin(a) * r * .8 + 2; if (DEF.every(q => Math.hypot(q.x - x, q.z - z) > R0 + 2)) rock(scene, x, .1, z, .35 + rnd() * .5);}
@@ -155,6 +165,7 @@ const boat = grp(scene, -4, 0, -1.5);
 {const b = boat; put(b, G.box(.56, .24, 1.1), 0xfffaf0, 0, .14, 0); put(b, G.cone(.34, .52, 4), 0xfffaf0, 0, .14, .78, {r: [Math.PI / 2, Math.PI / 4, 0], s: [1, 1, .5]}); put(b, G.cone(.34, .52, 4), 0xfffaf0, 0, .14, -.78, {r: [-Math.PI / 2, Math.PI / 4, 0], s: [1, 1, .5]});
   put(b, G.box(.58, .07, 1.12), 0xe85a45, 0, .2, 0); put(b, G.cone(.36, .7, 4), 0xffffff, 0, .6, 0, {r: [0, Math.PI / 4, 0], s: [.7, 1, 1.5]}); put(b, G.cyl(.02, .02, .5, 4), 0x6b4a2f, 0, 1.1, 0); put(b, G.box(.03, .16, .26), 0xe8c46a, 0, 1.26, -.13);}
 const P = {x: -4, z: -1.5, h: Math.PI * .5, v: 0, target: null, keys: {}, docked: null};
+ensureCustom(); paintWater();
 const wake = Array.from({length: 16}, () => {const m = put(scene, G.sph(.16, 0), 0xffffff, 0, -5, 0, {noShadow: true, mat: {transparent: true, opacity: .8}}); m.material = m.material.clone(); return {m, life: 0};}); let wakeT = 0, wakeI = 0;
 const splash = [];
 
@@ -192,9 +203,9 @@ function sync(animate) {
     if (gen && !i.alive) {i.alive = true; if (animate && api.justGen.has(i.d.id)) {i.rising = -delay; delay += .9; i.k = 0;} else {i.k = 1; i.rising = null;}}
     if (!gen) {i.alive = false; i.k = 0; i.rising = null;}
     const done = st.done[i.d.id]; i.flag.visible = !!done;
-    i.el.innerHTML = gen ? `<b>${i.name}</b><span>${i.lesson.custom ? i.lesson.subject + '・老師自編' : i.lesson.title}${done ? `　✓ ${done.score}/${done.total}` : ''}</span>` : `<b>${i.name}</b><span>尚未上傳教材</span>`; i.el.className = 'mlabel' + (gen ? ' alive' : '') + (done ? ' done' : '');
+    i.el.innerHTML = gen ? `<b>${i.name}</b><span>${i.lesson.custom ? i.lesson.subject + '・' + i.lesson.lessonNo : i.lesson.title}${done ? `　✓ ${done.score}/${done.total}` : ''}</span>` : `<b>${i.name}</b><span>尚未上傳教材</span>`; i.el.className = 'mlabel' + (gen ? ' alive' : '') + (done ? ' done' : '');
   }
-  api.justGen.clear(); $('mapCount').textContent = `已生成 ${n} / ${api.lessons().length} 座島`; showDock(P.docked); return n;
+  api.justGen.clear(); $('mapCount').textContent = `已生成 ${n} 座島`; showDock(P.docked); return n;
 }
 function resize() {const r = wrap.getBoundingClientRect(); if (!r.width) return; renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix();}
 addEventListener('resize', () => active && resize());

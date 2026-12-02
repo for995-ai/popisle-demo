@@ -10,8 +10,11 @@ const CUSTOM = [], ALL = () => LESSONS.concat(CUSTOM), byId = id => ALL().find(l
 const STYLE = 'Paper-cut pop-up book illustration, layered cardstock with visible paper fibre texture and thin white cut edges, flat colors with soft watercolor shading, ONE isolated layer on a transparent background, no text, no border, straight-on front view, centered, high detail';
 
 // ---------------------------------------------------------------------------------------------- saved demo state
-let ST = {gen: {}, done: {}, custom: [], rec: {}};
+let ST = {gen: {}, done: {}, custom: [], rec: {}, shelf: {grade: '七上', edition: '不指定'}};
 try {Object.assign(ST, JSON.parse(localStorage.getItem('popisle-demo') || '{}'));} catch (e) {}
+if (!ST.shelf || !Curri.GNAME[ST.shelf.grade]) ST.shelf = {grade: '七上', edition: '不指定'};
+// which islands this bookshelf shows: sample lessons always; teacher lessons of the chosen grade (and edition, when one is chosen)
+const onShelf = l => !l.custom || !l.grade || (l.grade === ST.shelf.grade && (ST.shelf.edition === '不指定' || !l.edition || l.edition === '不指定' || l.edition === ST.shelf.edition));
 const save = () => {try {localStorage.setItem('popisle-demo', JSON.stringify(ST));} catch (e) {}};
 const justGen = new Set();
 ST.custom = (ST.custom || []).filter(spec => {try {CUSTOM.push(Custom.build(spec)); return true;} catch (e) {delete ST.gen[spec.id]; return false;}});
@@ -19,7 +22,18 @@ Custom.onArt = () => {if (typeof artCache !== 'undefined') for (const k in artCa
 ST.custom.forEach(sp => Custom.prepare(sp));
 // hosted page only: ask Claude (lesson analysis) and Claude voice. Both are optional; everything works without them.
 let SAMPLE = null, TTS = null, claudeVoice = false;
-try {if (window.claude && window.claude.use) {window.claude.use('sample').then(x => {SAMPLE = x; const el = document.getElementById('aiBadge'); if (el && x) el.textContent = 'AI 解析：可用（Claude）'; const e2 = document.getElementById('aiBadge2'); if (e2 && x) e2.textContent = 'AI 已連線（Claude）：可以輸入任何主題。第一次生成會先詢問是否同意使用 AI。';}).catch(() => {}); window.claude.use('tts').then(x => {TTS = x; if (x) document.getElementById('navVoice').style.display = '';}).catch(() => {});}} catch (e) {}
+// AI: Claude through claude.ai, or our own /api/ai on the self-hosted site (see js/ai.js). TTS only exists on claude.ai.
+const aiBadges = () => {
+  const st = AIConn.state, on = !!SAMPLE, b1 = document.getElementById('aiBadge'), b2 = document.getElementById('aiBadge2'), row = document.getElementById('aiCodeRow');
+  const who = st.via === 'server' ? 'AI 已連線（平台的 AI 伺服器' + (st.model ? '，' + st.model : '') + '）' : 'AI 已連線（Claude）';
+  if (b1) b1.textContent = on ? who + '：會整理課文、分頁、畫插圖、出題' : 'AI 解析：這個版本沒有連上 AI，會用離線規則（找重點詞、課文填空出題）';
+  if (b2) b2.textContent = on ? who + '：可以輸入任何年級、版本和主題。' : '這個版本沒有連上 AI：只能示範內建的範例主題「人體的器官認識」。部署到有 AI 伺服器的網址後，可以輸入任何主題。';
+  if (row) row.style.display = on && st.via === 'server' && st.needCode ? '' : 'none';
+  document.body.classList.toggle('has-ai', on);
+};
+AIConn.onNeedCode = aiBadges;
+AIConn.connect().then(x => {SAMPLE = x; aiBadges();}).catch(() => {});
+try {if (window.claude && window.claude.use) window.claude.use('tts').then(x => {TTS = x; if (x) document.getElementById('navVoice').style.display = '';}).catch(() => {});} catch (e) {}
 
 // ---------------------------------------------------------------------------------------------- audio
 const AU = (() => {
@@ -587,12 +601,12 @@ function show(name) {
 }
 $('navHome').onclick = () => show('start'); $('navUpload').onclick = () => {AU.unlock(); show('upload');}; $('navMap').onclick = () => {AU.unlock(); show('map');};
 $('navSound').onclick = e => {e.currentTarget.textContent = AU.toggle() ? '🔊' : '🔇';};
-$('navReset').onclick = () => {ST = {gen: {}, done: {}, custom: [], rec: {}}; save(); try {location.reload();} catch (e) {show('start');}};
+$('navReset').onclick = () => {ST = {gen: {}, done: {}, custom: [], rec: {}, shelf: {grade: '七上', edition: '不指定'}}; save(); try {location.reload();} catch (e) {show('start');}};
 $('navDash').onclick = () => {AU.unlock(); show('dash');};
 $('navVoice').onclick = e => {claudeVoice = !claudeVoice; e.currentTarget.textContent = claudeVoice ? '語音：Claude' : '語音：內建';};
-$('goTeacher').onclick = () => {AU.unlock(); show('upload');};
+$('goTeacher').onclick = () => {AU.unlock(); tpFromShelf(); show('upload');};
 const genAll = () => {for (const l of LESSONS) if (!ST.gen[l.id]) {ST.gen[l.id] = true; justGen.add(l.id);} save();};
-$('goStudent').onclick = () => {AU.unlock(); genAll(); show('map');}; $('mapAll').onclick = () => {genAll(); renderMap();}; $('mapUpload').onclick = () => show('upload');
+$('goStudent').onclick = () => {AU.unlock(); genAll(); show('map');}; $('mapAll').onclick = () => {genAll(); renderMap();}; $('mapUpload').onclick = () => {tpFromShelf(); show('upload');};
 
 // ---- upload + analysis
 let upSubj = 'boat', upBusy = false, upMode = 'topic';
@@ -603,8 +617,13 @@ function setMode(m) {if (upBusy) return; upMode = m; document.querySelectorAll('
 document.querySelectorAll('#modeChips button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 $('goalBox').querySelector('.gk').onclick = () => $('goalBox').classList.toggle('mini');
 $('pageArt').onclick = () => $('pageArt').classList.remove('big'); $('btnArt').onclick = () => $('pageArt').classList.add('big');
-$('tpGrade').innerHTML = Curri.GRADES.map(g => `<option value="${g}">${Curri.GNAME[g]}（${g}）</option>`).join('');
-const tpFill = () => {$('tpGrade').value = '七下'; $('tpSubj').value = '自然'; $('tpTopic').value = '人體的器官認識'; $('tpInfo').textContent = '';}; $('tpExample').onclick = tpFill; tpFill();
+const gradeOpts = () => `<optgroup label="國中">${Curri.GRADES.filter(g => Curri.stage(g) === '國中').map(g => `<option value="${g}">${Curri.SHORT(g)}</option>`).join('')}</optgroup><optgroup label="高中">${Curri.GRADES.filter(g => Curri.stage(g) === '高中').map(g => `<option value="${g}">${Curri.SHORT(g)}</option>`).join('')}</optgroup>`;
+const fillEd = (sel, grade, keep) => {const list = Curri.editionsFor(grade); sel.innerHTML = list.map(e => `<option value="${e}">${e === '不指定' ? '不指定（依課綱）' : e + '版'}</option>`).join(''); sel.value = list.includes(keep) ? keep : '不指定';};
+$('tpGrade').innerHTML = gradeOpts(); $('tpGrade').onchange = () => fillEd($('tpEd'), $('tpGrade').value, $('tpEd').value);
+const tpFromShelf = () => {$('tpGrade').value = ST.shelf.grade; fillEd($('tpEd'), ST.shelf.grade, ST.shelf.edition);};
+const shelfFull = (g, e) => CUSTOM.filter(l => l.grade === g && (l.edition || '不指定') === (e || '不指定')).length >= 3;
+const tpFill = () => {$('tpGrade').value = '七下'; fillEd($('tpEd'), '七下', '康軒'); $('tpSubj').value = '自然'; $('tpTopic').value = '人體的器官認識'; $('tpInfo').textContent = '';}; $('tpExample').onclick = tpFill; tpFromShelf();
+$('aiCodeGo').onclick = () => {const c = $('aiCode').value.trim(); if (!c) return; AIConn.setCode(c); AIConn.state.needCode = false; $('aiCode').value = ''; aiBadges();};
 function initUpload() {
   $('subjChips').innerHTML = LESSONS.map(l => `<button data-id="${l.id}" class="${l.id === upSubj ? 'on' : ''}">${l.subject}・${l.title}${ST.gen[l.id] ? ' ✓' : ''}</button>`).join('');
   document.querySelectorAll('#subjChips button').forEach(b => b.onclick = () => {if (upBusy) return; upSubj = b.dataset.id; $('material').value = byId(upSubj).material; initUpload();});
@@ -619,7 +638,7 @@ const loadScript = src => new Promise((res, rej) => {const el = document.createE
 $('fileIn').onchange = async () => {
   const f = $('fileIn').files[0]; if (!f) return; upImage = null; $('upTitle').value = $('upTitle').value || f.name.replace(/\.[^.]+$/, '').slice(0, 12);
   try {
-    if (/^image\//.test(f.type)) {if (!SAMPLE) {$('matInfo').textContent = '圖片教材需要線上版的 AI 才能讀取。'; return;} upImage = f; $('material').value = `（已附上圖片：${f.name}。AI 會讀出圖片裡的課文再整理。也可以在這裡補充說明。）`;}
+    if (/^image\//.test(f.type)) {if (!SAMPLE) {$('matInfo').textContent = '圖片教材需要連上 AI 才能讀取。'; return;} upImage = f; $('material').value = `（已附上圖片：${f.name}。AI 會讀出圖片裡的課文再整理。也可以在這裡補充說明。）`;}
     else if (/\.docx$/i.test(f.name)) {if (!window.mammoth) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js'); const r = await window.mammoth.extractRawText({arrayBuffer: await f.arrayBuffer()}); $('material').value = r.value.trim().slice(0, 6000);}
     else $('material').value = (await f.text()).slice(0, 6000);
   } catch (e) {$('matInfo').textContent = '這個檔案讀不出來，請改貼文字或用 .txt / .docx。'; return;}
@@ -639,12 +658,12 @@ $('btnGen').onclick = async () => {
     if (!ST.gen[L.id]) {ST.gen[L.id] = true; justGen.add(L.id); save();} else justGen.add(L.id);
     $('genLead').textContent = `〈${L.title}〉生成完成。老師確認後發布，學生就能在海圖上看到。`; $('btnToMap').style.display = '';
   } else {
-    if (CUSTOM.length >= 3) {$('genLead').textContent = '示範版最多放 3 座自編島。按右上角「重置」可以清空再試。'; upBusy = false; $('btnGen').disabled = false; return;}
+    if (shelfFull($('tpGrade').value, $('tpEd').value)) {$('genLead').textContent = '這個年級和版本的書架已經有 3 座島了（示範版上限）。換一個年級或版本，或按右上角「重置」。'; upBusy = false; $('btnGen').disabled = false; return;}
     const ss = Custom.sentences(upImage ? '圖片教材。由 AI 讀取。' : text); await stepDo(1, ss.slice(0, 8).map((p, i) => `<span class="tagc">第 ${i + 1} 句：${p.slice(0, 10).replace(/</g, '&lt;')}…</span>`).join('') + (ss.length > 8 ? `<span class="tagc">…共 ${ss.length} 句</span>` : ''));
     let spec = null, note = '';
     li[2].classList.add('act');
     const img = upImage ? [upImage] : null, body = upImage ? text.replace(/（已附上圖片[^）]*）/, '').trim() : text;
-    if (SAMPLE) {try {li[2].querySelector('.r').textContent = 'AI 正在讀教材、整理課文……（大約需要半分鐘）'; spec = await Custom.fromAI(SAMPLE, body, $('upTitle').value.trim(), img, n => {li[2].querySelector('.r').textContent = `AI 正在寫第 ${n + 1} 頁……`;}); note = '由 AI（Claude）整理課文、分頁、出題';} catch (e) {note = 'AI 解析沒有成功（' + String(e && (e.message || e.code) || '').slice(0, 30) + '），改用離線規則';}}
+    if (SAMPLE) {try {li[2].querySelector('.r').textContent = 'AI 正在讀教材、整理課文……（大約需要半分鐘）'; spec = await Custom.fromAI(SAMPLE, body, $('upTitle').value.trim(), img, n => {li[2].querySelector('.r').textContent = `AI 正在寫第 ${n + 1} 頁……`;}, {grade: $('tpGrade').value, edition: $('tpEd').value}); note = '由 AI 整理課文、分頁、出題';} catch (e) {note = 'AI 解析沒有成功（' + String(e && (e.message || e.code) || '').slice(0, 30) + '），改用離線規則';}}
     if (!spec) {try {if (upImage) throw new Error('圖片教材需要 AI 才能讀取，這次沒有成功。請改貼文字。'); spec = Custom.fromRules(body, $('upTitle').value.trim()); note = note || '離線規則解析（原文分頁、重點詞、課文填空）。線上版會由 AI 整理課文並出題。';} catch (e) {li[2].classList.remove('act'); li[2].querySelector('.r').textContent = e.message; $('genLead').textContent = '這份教材還不能生成，請依提示調整後再試。'; upBusy = false; $('btnGen').disabled = false; return;}}
     await stepDo(2, spec.pages.map((pg, i) => `<span class="tagc">第 ${i + 1} 頁 ${pg.title}</span>`).join('') + `<br>${note}`, 300);
     li[3].classList.add('act'); let nArt = 0;
@@ -652,27 +671,27 @@ $('btnGen').onclick = async () => {
     await Custom.prepare(spec);
     await stepDo(3, artThumbs(spec) + (nArt ? `AI 畫了 ${nArt} 張插圖；` : '') + '每一頁的場景：背景＋紙雕物件', 500);
     await stepDo(4, `開場旁白 ${spec.intro.length} 句　·　每頁 1 題，共 ${spec.pages.length} 題　·　測驗 ${spec.exam.length + 1} 題　·　重點整理 ${(spec.reveal.summary || []).length} 條`);
-    pending = spec; $('genLead').textContent = '解析完成。請老師確認內容，再發布到海圖。'; showConfirm();
+    spec.grade = $('tpGrade').value; spec.edition = $('tpEd').value; pending = spec; $('genLead').textContent = '解析完成。請老師確認內容，再發布到海圖。'; showConfirm();
   }
   upBusy = false; $('btnGen').disabled = false;
 };
 $('btnTopic').onclick = async () => {
-  if (upBusy) return; const topic = $('tpTopic').value.trim(), grade = $('tpGrade').value, subject = $('tpSubj').value, extra = $('tpExtra').value.trim();
+  if (upBusy) return; const topic = $('tpTopic').value.trim(), grade = $('tpGrade').value, edition = $('tpEd').value, subject = $('tpSubj').value, extra = $('tpExtra').value.trim();
   if (!topic) {$('tpInfo').textContent = '請先填主題。'; return;}
-  if (CUSTOM.length >= 3) {$('tpInfo').textContent = '示範版最多放 3 座自編島。按右上角「重置」可以清空再試。'; return;}
+  if (shelfFull(grade, edition)) {$('tpInfo').textContent = `${Curri.SHORT(grade)}・${Curri.edName(edition)}的書架已經有 3 座島了（示範版上限）。換一個年級或版本，或按右上角「重置」。`; return;}
   AU.unlock(); upBusy = true; $('btnTopic').disabled = true; $('tpInfo').textContent = ''; initUploadSteps();
   const li = [...document.querySelectorAll('#genSteps li')], sleep = ms => new Promise(r => setTimeout(r, ms)), note = (i, t) => {li[i].querySelector('.r').textContent = t;};
   const stepDo = async (i, html, ms = 900) => {li[i].classList.add('act'); await sleep(ms); li[i].classList.remove('act'); li[i].classList.add('fin'); li[i].querySelector('.dot').textContent = '✓'; li[i].querySelector('.r').innerHTML = html; AU.sfx.ok();};
   const stop = msg => {li.forEach(l => l.classList.remove('act')); $('genLead').textContent = msg; upBusy = false; $('btnTopic').disabled = false;};
   $('genLead').textContent = `正在為「${topic}」查課綱、編教材……`;
-  await stepDo(0, `${Curri.GNAME[grade]}　·　${subject}　·　主題：${esc(topic)}${extra ? '<br>補充：' + esc(extra) : ''}`, 500);
-  const found = Curri.lookup(topic, grade, subject);
-  await stepDo(1, found.hits.map(e => `<span class="tagc${e.grade === grade ? ' star' : ''}">${e.grade}｜${e.unit}</span>`).join('') + (found.hits.length ? '<br>金色＝這個學期的單元<br>' : '') + esc(found.finding) + (found.hits.length ? `<br><span style="color:var(--mute)">課綱學習內容：${found.hits.flatMap(e => e.codes.map(c => c.split(' ')[0])).slice(0, 10).join('、')}</span>` : ''), 1200);
+  await stepDo(0, `${Curri.GNAME[grade]}　·　${Curri.edName(edition)}　·　${subject}　·　主題：${esc(topic)}${extra ? '<br>補充：' + esc(extra) : ''}`, 500);
+  const found = Curri.lookup(topic, grade, subject, edition);
+  await stepDo(1, found.hits.concat(found.prior || []).map(e => `<span class="tagc${e.grade === grade ? ' star' : ''}">${Curri.SHORT(e.grade)}｜${e.unit}</span>`).join('') + (found.hits.length ? '<br>金色＝這個學期的單元<br>' : '') + esc(found.finding) + (found.hits.length ? `<br><span style="color:var(--mute)">課綱學習內容：${found.hits.flatMap(e => e.codes.map(c => c.split(' ')[0])).slice(0, 10).join('、')}</span>` : ''), 1200);
   let spec = null, why = ''; li[2].classList.add('act');
-  if (SAMPLE) {try {note(2, 'AI 正在依課綱範圍編寫課文……（大約需要半分鐘到一分鐘）'); spec = await Custom.fromTopic(SAMPLE, found, extra, n => note(2, `AI 正在寫第 ${n + 1} 頁……`)); why = '由 AI（Claude）依查到的課綱範圍編寫，沒有照抄課本';} catch (e) {why = 'AI 編寫沒有成功（' + String(e && (e.code || e.message) || '').slice(0, 30) + '）';}}
+  if (SAMPLE) {try {note(2, 'AI 正在依課綱範圍編寫課文……（大約需要半分鐘到一分鐘）'); spec = await Custom.fromTopic(SAMPLE, found, extra, n => note(2, `AI 正在寫第 ${n + 1} 頁……`)); why = `由 AI 依${Curri.SHORT(grade)}的課綱範圍${edition !== '不指定' ? '和' + edition + '版的教學順序' : ''}編寫，沒有照抄課本`;} catch (e) {why = 'AI 編寫沒有成功（' + String(e && (e.code || e.message) || '').slice(0, 30) + '）';}}
   if (!spec) {
-    if (subject === '自然' && found.hits.some(e => e.human)) {spec = JSON.parse(JSON.stringify(DEMO_ORGANS)); spec.curri = Custom.curriOf(found); why = (why ? why + '。' : '') + '這次沒有用到 AI，載入預先做好的範例〈人體的器官〉；它的格式和線上版 AI 生成的結果相同。';}
-    else return stop((why ? why + '。' : '') + '只給主題的自編功能需要線上版的 AI。離線時可以試範例主題「人體的器官認識」，或改用「上傳現成教材」。');
+    if (subject === '自然' && Curri.stage(grade) === '國中' && found.hits.some(e => e.human)) {spec = JSON.parse(JSON.stringify(DEMO_ORGANS)); spec.curri = Custom.curriOf(found); why = (why ? why + '。' : '') + '這次沒有用到 AI，載入預先做好的範例〈人體的器官〉；它的格式和線上版 AI 生成的結果相同。';}
+    else return stop((why ? why + '。' : '') + '只給主題的自編功能需要連上 AI。離線時可以試範例主題「人體的器官認識」（國中・自然），或改用「上傳現成教材」。');
   }
   await stepDo(2, spec.pages.map((pg, i) => `<span class="tagc">第 ${i + 1} 頁 ${esc(pg.title)}</span>`).join('') + `<br>${why}`, 300);
   li[3].classList.add('act'); const had = spec.pages.filter(pg => pg.art && pg.art.svg).length; let nArt = had;
@@ -680,14 +699,14 @@ $('btnTopic').onclick = async () => {
   await Custom.prepare(spec);
   await stepDo(3, artThumbs(spec) + (nArt ? `${nArt} 張有標示的教學插圖，會變成每一頁立起來的紙雕` : '這次插圖沒有畫成功，先用符號紙雕代替'), 600);
   await stepDo(4, `開場旁白 ${spec.intro.length} 句　·　每頁 1 題，共 ${spec.pages.length} 題　·　測驗 ${spec.exam.length + 1} 題　·　重點整理 ${(spec.reveal.summary || []).length} 條`);
-  pending = spec; $('genLead').textContent = '生成完成。請老師核對內容，再發布到海圖。'; showConfirm(); upBusy = false; $('btnTopic').disabled = false;
+  spec.grade = grade; spec.edition = edition; pending = spec; $('genLead').textContent = '生成完成。請老師核對內容，再發布到海圖。'; showConfirm(); upBusy = false; $('btnTopic').disabled = false;
 };
 function initUploadSteps() {$('confirmBox').style.display = 'none'; document.querySelectorAll('#genSteps li').forEach((l, i) => {l.className = ''; l.querySelector('.dot').textContent = i + 1; l.querySelector('.r').innerHTML = '';}); $('btnToMap').style.display = 'none';}
 $('btnToMap').onclick = () => show('map');
 let pending = null;
 function showConfirm() {
   const sp = pending, box = $('confirmBox'); box.style.display = '';
-  box.innerHTML = `<h2 style="margin-top:0">老師確認</h2><div class="sub2">可以改課名、拿掉不要的頁。確認後才會出現在學生的海圖上。</div>${sp.curri ? `<div class="pv curbox"><b style="color:var(--gold)">課綱對照</b>　${esc(sp.curri.finding)}${sp.curri.units.length ? '<br>' + sp.curri.units.map(u => `<span class="tagc">${u.grade}｜${u.unit}　${u.codes.join(' ')}</span>`).join('') : ''}</div>` : ''}
+  box.innerHTML = `<h2 style="margin-top:0">老師確認</h2><div class="sub2">給 <b>${Curri.GNAME[sp.grade] || ''}・${Curri.edName(sp.edition)}</b> 的學生。可以改課名、拿掉不要的頁。確認後才會出現在這個書架的海圖上。</div>${sp.curri ? `<div class="pv curbox"><b style="color:var(--gold)">課綱對照</b>　${esc(sp.curri.finding)}${sp.curri.units.length ? '<br>' + sp.curri.units.map(u => `<span class="tagc">${Curri.SHORT(u.grade)}｜${u.unit}　${u.codes.join(' ')}</span>`).join('') : ''}</div>` : ''}
     <label class="fl">課名<input id="cfTitle" maxlength="12" value="${sp.title.replace(/"/g, '&quot;')}"></label>
     <div class="fl">懸念提問</div><div class="pv">${sp.hook}</div>
     <div class="fl">這本書的 ${sp.pages.length} 頁（點 ✕ 可以拿掉一頁，至少留 2 頁）</div><div id="cfPages">${sp.pages.map((pg, i) => `<div class="pv pgc" data-i="${i}">${pg.art && pg.art.svg ? `<img alt="" src="${Custom.svgUrl(pg.art.svg)}">` : ''}<b>第 ${i + 1} 頁　${pg.title}</b>　<span style="font-size:18px">${[...(pg.scene.back || []), ...pg.scene.mid].join(' ')}</span><button class="tbtn" style="float:right;padding:2px 9px">✕</button><br>${pg.text.replace(/</g, '&lt;')}<br><span style="color:var(--gold)">提問：</span>${pg.q.stem.replace(/</g, '&lt;')}</div>`).join('')}</div>
@@ -697,7 +716,7 @@ function showConfirm() {
   $('cfPublish').onclick = async () => {
     sp.title = $('cfTitle').value.trim() || sp.title; sp.pages = sp.pages.filter((t, i) => !off.has(i)); sp.id = 'c' + Date.now().toString(36);
     if (sp.by === 'rule') {sp.reveal.title = `你讀完了〈${sp.title}〉`; sp.intro[0] = `今天要讀的是，${sp.title}。`; sp.intro[1] = `這本書一共有 ${sp.pages.length} 頁。每讀完一頁，回答一個問題，就能翻到下一頁。`;}
-    await Custom.prepare(sp); ST.custom.push(sp); CUSTOM.push(Custom.build(sp)); ST.gen[sp.id] = true; justGen.add(sp.id); save(); pending = null; upImage = null; box.style.display = 'none'; $('material').value = ''; $('upTitle').value = ''; show('map');
+    await Custom.prepare(sp); ST.custom.push(sp); CUSTOM.push(Custom.build(sp)); ST.gen[sp.id] = true; ST.shelf = {grade: sp.grade || ST.shelf.grade, edition: sp.edition || '不指定'}; justGen.add(sp.id); save(); pending = null; upImage = null; box.style.display = 'none'; $('material').value = ''; $('upTitle').value = ''; show('map');
   };
   box.scrollIntoView({behavior: 'smooth', block: 'nearest'});
 }
@@ -706,14 +725,14 @@ function showConfirm() {
 function renderDash() {
   const list = ALL().filter(l => ST.gen[l.id]), hash = str => {let h = 7; for (const ch of str) h = (h * 31 + ch.charCodeAt(0)) % 9973; return h;}, N = 28;
   const bar = (label, pct, tone) => `<div class="brow"><span>${label}</span><div class="btrack"><div class="bfill ${tone || ''}" style="width:${Math.round(pct)}%"></div></div><b>${Math.round(pct)}%</b></div>`;
-  $('dashBody').innerHTML = list.length ? list.map(L => {
+  $('dashBody').innerHTML = (list.length ? '<div class="box demonote"><b>示範資料說明</b>　每張卡片上方的「全班」數字是<b>隨機模擬</b>的示範資料（28 人的虛擬班級），用來呈現後台的樣子；正式版會由學生的作答紀錄自動彙整。綠框裡是<b>這台裝置的真實作答紀錄</b>。</div>' : '') + (list.length ? list.map(L => {
     const h = hash(L.id + L.title), doneN = 16 + h % 11, hit = 30 + h % 45, qs = L.quiz.map((q, i) => ({name: `提問 ${i + 1}`, err: 12 + (h * (i + 3)) % 38})).concat(L.exam.map((q, i) => ({name: `測驗・${q.tag}`, err: 10 + (h * (i + 7)) % 55})));
     const worst = qs.slice().sort((a, b) => b.err - a.err)[0], terms = Object.values(L.gloss).map((g, i) => ({w: g[0], c: 20 + (h * (i + 2)) % 75})).sort((a, b) => b.c - a.c).slice(0, 4), me = ST.rec[L.id];
-    return `<div class="box dcard"><div class="dhead"><div><div class="k mono">${L.subject} · ${L.lessonNo}</div><h2>〈${L.title}〉</h2></div><div class="dnum"><b>${doneN}/${N}</b>完成</div><div class="dnum"><b>${hit}%</b>預測猜中</div></div>
+    return `<div class="box dcard"><div class="dhead"><div><div class="k mono">${L.subject} · ${L.lessonNo}</div><h2>〈${L.title}〉</h2></div><span class="simtag">示範資料</span><div class="dnum"><b>${doneN}/${N}</b>完成</div><div class="dnum"><b>${hit}%</b>預測猜中</div></div>
       <div class="dgrid"><div><h3>各題答錯比例</h3>${qs.map(q => bar(q.name, q.err, q === worst ? 'bad' : '')).join('')}</div><div><h3>最多人點開的字詞</h3>${terms.map(t => bar(t.w, t.c, 'ok')).join('')}</div></div>
       <div class="dtip">教學建議：「${worst.name}」答錯比例最高（${worst.err}%），下一堂課可以先帶全班回到課文對應的段落；最多人點開的字詞是「${terms[0].w}」，可以多花一分鐘解釋。</div>
       ${me ? `<div class="dme">這台裝置的真實紀錄：預測「${(me.guess || '（跳過）').replace(/</g, '&lt;')}」${me.hit ? '（猜中方向）' : ''}　·　提問嘗試 ${me.tries} 次　·　點了 ${me.seen.length} 個字詞　·　測驗 ${me.score}/${me.total}${me.open ? `<br>開放題回答：「${me.open.replace(/</g, '&lt;')}」` : ''}</div>` : '<div class="dme">這台裝置還沒有人完成這一課。</div>'}</div>`;
-  }).join('') : '<div class="box">還沒有已發布的課程。先到「老師上傳」生成一課。</div>';
+  }).join('') : '<div class="box">還沒有已發布的課程。先到「老師上傳」生成一課。</div>');
 }
 
 // ---- spaced review: one retrieval question for a finished island
@@ -728,16 +747,24 @@ $('rvClose').onclick = () => $('reviewCard').classList.remove('show');
 
 // ---- map (3D atlas, see map3d.js)
 const MAP_MUSIC = {scale: [392, 440, 523.3, 587.3, 659.3, 784], bpm: 108, tone: 'bell'};
-const map3d = Map3D({lessons: ALL, PLANNED, state: () => ST, justGen, sfx: AU.sfx, review, open: id => openLesson(id),
-  upload: id => {upSubj = id; $('material').value = ''; show('upload');},
+const map3d = Map3D({lessons: ALL, visible: onShelf, PLANNED, state: () => ST, justGen, sfx: AU.sfx, review, open: id => openLesson(id),
+  upload: id => {upSubj = id; $('material').value = ''; tpFromShelf(); show('upload');},
   plan: P => {$('planK').textContent = `${P.subjectEn} · 規劃中`; $('planT').textContent = `${P.subject}島：${P.title}`; $('planB').innerHTML = P.body; $('planCard').classList.add('show');}});
-function renderMap() {const n = map3d.enter(); AU.music(MAP_MUSIC, .28);
-  $('mapNote').textContent = LESSONS.some(l => ST.gen[l.id]) ? '點島嶼，紙船就會開過去；也可以用方向鍵或 WASD 自己開。靠岸後按「進入立體書」。' : '海圖上的島都還是藍圖。請老師先上傳教材，或按右上角「載入三課範例」。';}
+function renderShelf() {
+  $('shGrade').innerHTML = gradeOpts(); $('shGrade').value = ST.shelf.grade; fillEd($('shEd'), ST.shelf.grade, ST.shelf.edition);
+  const hidden = CUSTOM.filter(l => !onShelf(l)).length, here = CUSTOM.filter(onShelf).length;
+  $('shInfo').textContent = (here ? `這個書架有 ${here} 座老師的島` : '這個書架還沒有老師的島') + (hidden ? `　·　其他書架還有 ${hidden} 座` : '');
+}
+const shelfChange = () => {ST.shelf = {grade: $('shGrade').value, edition: $('shEd').value}; fillEd($('shEd'), ST.shelf.grade, ST.shelf.edition); ST.shelf.edition = $('shEd').value; save(); renderShelf(); map3d.sync(false); AU.sfx.page();};
+$('shGrade').onchange = shelfChange; $('shEd').onchange = shelfChange;
+function renderMap() {renderShelf(); const n = map3d.enter(); AU.music(MAP_MUSIC, .28);
+  $('mapNote').textContent = ALL().some(l => ST.gen[l.id] && onShelf(l)) ? '點島嶼，紙船就會開過去；也可以用方向鍵或 WASD 自己開。靠岸後按「進入立體書」。' : '這個書架的島都還是藍圖。請老師先上傳這個年級的教材，或按右上角「載入三課範例」。';}
 $('planClose').onclick = () => $('planCard').classList.remove('show');
 
 // ---------------------------------------------------------------------------------------------- boot
 document.addEventListener('pointerdown', () => AU.unlock(), {once: true});
 requestAnimationFrame(frame);
 setTimeout(() => LESSONS.forEach(thumbFor), 400);
+{const b = document.getElementById('boot'); if (b) {b.classList.add('done'); setTimeout(() => b.remove(), 600);}}
 window.__demo = {BQ, markerXY: i => {const pg = R.lesson.pages[R.page], o = R.L.mid, l = pg.point.labels[i], [u, v] = artUV(o, l.cx, l.cy), p = new THREE.Vector3((u - .5) * o.def.w, v * o.def.h, 0); o.mesh.localToWorld(p); p.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];}, map3d, S, show, openLesson, genAll, get R() {return R;}, showPredict, enterRead, showReveal};
 })();
