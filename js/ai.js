@@ -7,7 +7,7 @@ var AIConn = (function () {
 'use strict';
 const CODE_KEY = 'popisle-ai-code';
 let code = ''; try {code = localStorage.getItem(CODE_KEY) || '';} catch (e) {}
-const state = {via: 'none', needCode: false, model: ''};
+const state = {via: 'none', needCode: false, model: '', image: false};
 
 // shrink a photo before upload: long side 1568px, JPEG — keeps requests small and fast
 function toJpeg(blob) {
@@ -42,10 +42,16 @@ async function connect() {
     const r = await fetch('api/ai', {method: 'GET', cache: 'no-store'});
     if (!r.ok || !/json/.test(r.headers.get('content-type') || '')) return null;
     const j = await r.json(); if (!j.ready) return null;
-    state.via = 'server'; state.needCode = !!j.needCode && !code; state.model = j.model || '';
+    state.via = 'server'; state.needCode = !!j.needCode && !code; state.model = j.model || ''; state.image = !!j.image;
     return remote;
   } catch (e) {return null;}
 }
-const api = {connect, setCode, state, get hasCode() {return !!code;}, onNeedCode: null};
+/** Gemini paints a picture through our server (only on the self-hosted site). Resolves to a data: URL. */
+async function image(prompt) {
+  if (state.via !== 'server' || !state.image) throw {code: 'not_available', message: '沒有設定 Gemini'};
+  const r = await fetch('api/ai', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Access-Code': code}, body: JSON.stringify({kind: 'image', prompt})});
+  const j = await r.json().catch(() => ({})); if (!r.ok || !j.image) throw {code: j.code || 'upstream_error', message: j.message || ('HTTP ' + r.status)}; return j.image;
+}
+const api = {connect, setCode, state, image, get hasCode() {return !!code;}, onNeedCode: null};
 return api;
 })();

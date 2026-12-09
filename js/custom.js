@@ -51,7 +51,7 @@ const SCHEMA = `JSON 欄位：
  "predict": {"q": 請學生猜測的問題, "opts": [3 個選項，第 1 個最接近正解], "hit": 判斷猜中的關鍵詞(1~3 個，用 | 分隔)},
  "pages": [PAGES 頁，每頁 {"title": 這一頁的小標(8字內), "text": 課文(60~130字), "plain": 白話翻譯(只有古文才需要，否則空字串), "terms": [1~3 個 {"w": 重點詞, "d": 40字內的白話解釋}],
    "narration": [1~2 句說故事的旁白，把這一頁的內容演出來，每句 36 字內],
-   "art": {"name": 這一頁插圖的名稱(8字內), "desc": 給插畫家的說明：要畫什麼、主要形狀與相對位置、要標示哪 2~5 個名稱（名稱必須出現在這一頁的課文裡）, 70字內},
+   "art": {"name": 這一頁插圖的名稱(8字內), "desc": 給插畫家的說明：要畫什麼、主要形狀與相對位置、要標示哪 2~5 個名稱（名稱必須出現在這一頁的課文裡）, 70字內, "labels": [上面說要標示的 2~5 個名稱，每個 6 字內，逐字出現在這一頁的課文裡]},
    "scene": {"sky": "day"|"night"|"sunset"|"sea"|"space"|"forest"|"indoor"|"palace", "ground": "grass"|"sand"|"water"|"floor"|"snow", "back": [1~2 個當遠景的 emoji], "mid": [2~3 個代表這一頁的 emoji（插圖畫不出來時的備用）], "front": [0~2 個當前景小物的 emoji]},
    "q": {"stem": 這一頁的理解題, "opts": [4 個選項], "ans": 正解索引(0~3，請讓各題的正解位置不要都一樣), "ok": 答對的回饋(說明為什麼), "hint": 答錯的提示(引導回課文，不直接給答案)},
    PLAYSCHEMA}],
@@ -89,7 +89,7 @@ function normalise(raw, fb) {
   const a = raw.indexOf('{'), b = raw.lastIndexOf('}'); if (a < 0 || b < 0) throw new Error('AI 沒有回傳可用的結果');
   const j = JSON.parse(raw.slice(a, b + 1));
   const pages = arr(j.pages, 6).filter(p => p && p.text && okQ(p.q)).map(p => ({title: S(p.title).slice(0, 10), text: S(p.text), plain: S(p.plain), terms: arr(p.terms, 4).filter(t => t && t.w && S(p.text).includes(t.w)).map(t => ({w: S(t.w), d: S(t.d)})), narration: arr(p.narration, 2).map(S).filter(Boolean),
-    art: p.art && p.art.desc ? {name: S(p.art.name || p.title).slice(0, 10), desc: S(p.art.desc).slice(0, 160), svg: ''} : null,
+    art: p.art && p.art.desc ? {name: S(p.art.name || p.title).slice(0, 10), desc: S(p.art.desc).slice(0, 160), labels: arr(p.art.labels, 5).map(S).filter(x => x && x.length <= 6), svg: ''} : null,
     scene: {sky: SKIES[(p.scene || {}).sky] ? p.scene.sky : 'day', ground: GROUNDS[(p.scene || {}).ground] ? p.scene.ground : 'grass', back: arr((p.scene || {}).back, 2).map(S), mid: arr((p.scene || {}).mid, 3).map(S), front: arr((p.scene || {}).front, 2).map(S)},
     q: {stem: S(p.q.stem), opts: p.q.opts.map(S), ans: p.q.ans, ok: S(p.q.ok || '答對了！'), hint: S(p.q.hint || '回到這一頁的課文再找找線索。')}, play: Play.norm(p.play)}));
   const exam = arr(j.exam, 4).filter(okQ).map(q => ({tag: S(q.tag || '理解'), q: S(q.q), opts: q.opts.map(S), ans: q.ans, why: S(q.why)}));
@@ -154,7 +154,57 @@ const svgUrl = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s
 /** Rasterise one SVG into a canvas the paper-cut painter can use. Resolves false if the browser will not let us read it back. */
 function raster(svg) {
   const key = hash(svg); if (ART[key]) return Promise.resolve(true);
-  return new Promise(res => {const im = new Image(); im.onload = () => {try {const c = document.createElement('canvas'); c.width = 960; c.height = 600; const x = c.getContext('2d'); x.drawImage(im, 0, 0, 960, 600); x.getImageData(0, 0, 1, 1); ART[key] = c; res(true);} catch (e) {res(false);}}; im.onerror = () => res(false); im.src = svgUrl(svg);});
+  const load = src => new Promise(res => {const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src;});
+  const m = svg.match(BASE_RE);
+  return Promise.all([m ? load(m[1]) : null, load(svgUrl(m ? svg.replace(m[0], '') : svg))]).then(([base, over]) => {
+    if (!over || (m && !base)) return false;
+    try {const c = document.createElement('canvas'); c.width = 960; c.height = 600; const x = c.getContext('2d'); if (base) x.drawImage(base, 0, 0, 960, 600); x.drawImage(over, 0, 0, 960, 600); x.getImageData(0, 0, 1, 1); ART[key] = c; return true;} catch (e) {return false;}
+  });
+}
+// ---- Gemini paints, Claude marks the parts -------------------------------------------------------------
+// The picture (no text in it) becomes the base <image> of a small SVG; the names Claude located are ordinary <text>
+// labels on top, so "drag the names back" and every other part of the app work the same as with a drawn SVG.
+const BASE_RE = /<image data-base="1" href="([^"]+)"[^>]*\/>/;
+const GEMINI_PROMPT = (spec, p, names) => `Paper-cut pop-up book illustration for a Taiwanese middle-school ${spec.subject === '自然' ? 'science' : spec.subject === '社會' ? 'social studies' : 'Chinese literature'} lesson.
+Subject: ${p.art.desc}
+${names.length ? 'Clearly show these parts, well separated so each can be pointed at: ' + names.join(', ') + '.\n' : ''}Style: layered cardstock with a visible paper-fibre texture, flat warm colours with soft shading, bold simple shapes with dark outlines, friendly and accurate like a good textbook picture. Main subject large and centred.
+Background: plain pure white (#FFFFFF), with empty white margin around the subject; nothing touches the edges; no ground shadow on the background.
+Absolutely no text, letters, numbers, labels or arrows anywhere in the image.`;
+const LOCATE_PROMPT = (p, names) => `這是一張教科書插圖，寬 960、高 600 像素。內容是：${p.art.desc}
+請找出下列每一個構造在圖中的位置，給出那個構造「正中央」的像素座標（x 由左到右 0~960，y 由上到下 0~600）。
+名稱：${names.join('、')}
+只輸出 JSON，不要其他文字：{"labels": [{"name": 名稱, "x": 整數, "y": 整數}]}。圖中找不到的構造不要列出。`;
+const loadImg = src => new Promise((res, rej) => {const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('圖片讀不出來')); im.src = src;});
+/** Fit the picture into 960 x 600, turn the white background transparent (flood fill from the edges), soften the cut edge. */
+async function cutout(url) {
+  const im = await loadImg(url), W = 960, H = 600, k = Math.min((W - 30) / im.width, (H - 20) / im.height), w = Math.round(im.width * k), h = Math.round(im.height * k), ox = (W - w) >> 1, oy = (H - h) >> 1;
+  const white = document.createElement('canvas'); white.width = W; white.height = H; const wx = white.getContext('2d'); wx.fillStyle = '#fff'; wx.fillRect(0, 0, W, H); wx.drawImage(im, ox, oy, w, h);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.drawImage(white, 0, 0); const d = x.getImageData(0, 0, W, H), a = d.data;
+  const bg = i => {const r = a[i], g = a[i + 1], b = a[i + 2]; return r > 226 && g > 226 && b > 222 && Math.max(r, g, b) - Math.min(r, g, b) < 24;};
+  const seen = new Uint8Array(W * H), stack = [];
+  for (let X = 0; X < W; X++) stack.push(X, (H - 1) * W + X); for (let Y = 0; Y < H; Y++) stack.push(Y * W, Y * W + W - 1);
+  while (stack.length) {const q = stack.pop(); if (seen[q]) continue; seen[q] = 1; if (!bg(q * 4)) continue; a[q * 4 + 3] = 0; const X = q % W, Y = (q / W) | 0; if (X > 0) stack.push(q - 1); if (X < W - 1) stack.push(q + 1); if (Y > 0) stack.push(q - W); if (Y < H - 1) stack.push(q + W);}
+  for (let Y = 1; Y < H - 1; Y++) for (let X = 1; X < W - 1; X++) {const q = Y * W + X; if (!a[q * 4 + 3]) continue; if (!a[(q - 1) * 4 + 3] || !a[(q + 1) * 4 + 3] || !a[(q - W) * 4 + 3] || !a[(q + W) * 4 + 3]) a[q * 4 + 3] = 150;}
+  x.putImageData(d, 0, 0);
+  let out = c.toDataURL('image/webp', .84); if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/png');
+  const jpeg = await new Promise(res => white.toBlob(res, 'image/jpeg', .85));
+  return {url: out, jpeg};
+}
+async function geminiArt(sample, spec, p) {
+  const names = (p.art.labels || []).filter((n, i, all) => n && all.indexOf(n) === i).slice(0, 5);
+  const pic = await cutout(await AIConn.image(GEMINI_PROMPT(spec, p, names)));
+  let labels = [];
+  if (names.length >= 3) {
+    try {const r = await sample(LOCATE_PROMPT(p, names), {images: [pic.jpeg], modelTier: 'default', cache: false}), t = r.text || '', j = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+      labels = (j.labels || []).filter(l => names.includes(l.name) && +l.x >= 0 && +l.x <= 960 && +l.y >= 0 && +l.y <= 600).map(l => ({name: l.name, x: Math.round(+l.x / 2), y: Math.round(+l.y / 2)}))
+        .filter((l, i, all) => all.findIndex(o => o.name === l.name) === i && all.every((o, k) => k >= i || Math.hypot(o.x - l.x, o.y - l.y) > 22));}
+    catch (e) {labels = [];}
+  }
+  const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const tags = labels.map(l => {const w = l.name.length * 18 + 14, x = Math.max(w / 2 + 2, Math.min(478 - w / 2, l.x)), y = Math.max(16, Math.min(286, l.y));
+    return `<rect x="${x - w / 2}" y="${y - 13}" width="${w}" height="26" rx="8" fill="#fffaf0" stroke="#3b2f2a" stroke-width="2"/><text x="${x}" y="${y + 6.5}" text-anchor="middle" font-size="18" font-weight="700" font-family="sans-serif" fill="#3b2f2a">${esc(l.name)}</text>`;}).join('');
+  p.art.by = 'gemini';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="960" height="600"><image data-base="1" href="${pic.url}" x="0" y="0" width="480" height="300"/>${tags}</svg>`;
 }
 /** Make sure every illustration of a spec is rasterised (call before the lesson is built or opened). */
 function prepare(spec) {return Promise.all((spec.pages || []).filter(p => p.art && p.art.svg).map(p => raster(p.art.svg).then(() => {const pt = pointOf(p.art.svg); return pt && raster(pt.masked);}))).then(() => {if (api.onArt) api.onArt(spec); return spec;});}
@@ -162,6 +212,7 @@ function prepare(spec) {return Promise.all((spec.pages || []).filter(p => p.art 
 async function drawArt(sample, spec, onProgress) {
   let done = 0; const todo = spec.pages.filter(p => p.art && p.art.desc && !p.art.svg);
   await Promise.all(todo.map(async p => {
+    if (AIConn.state.image) {try {const svg = await geminiArt(sample, spec, p); if (await raster(svg)) {p.art.svg = svg; if (onProgress) onProgress(++done, todo.length); return;}} catch (e) {p.art.by = '';}}
     try {const r = await sample(ART_PROMPT(spec, p), {modelTier: 'default', cache: false}), svg = cleanSvg(r.text || ''); if (svg && await raster(svg)) p.art.svg = svg;} catch (e) {if (e && (e.code === 'not_granted' || e.code === 'rate_limited')) p.art.err = e.code;}
     if (onProgress) onProgress(++done, todo.length);
   }));
@@ -180,7 +231,7 @@ function pointOf(svg) {
       const fs = parseFloat(t.getAttribute('font-size')) || 18, w = name.length * fs, an = t.getAttribute('text-anchor'), cx = an === 'middle' ? x : an === 'end' ? x - w / 2 : x + w / 2, cy = y - fs * .36, g = doc.createElementNS(NS, 'g'), c = doc.createElementNS(NS, 'circle'), tx = doc.createElementNS(NS, 'text');
       c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', 15); c.setAttribute('fill', '#fff3c9'); c.setAttribute('stroke', '#3b2f2a'); c.setAttribute('stroke-width', 3);
       tx.setAttribute('x', cx); tx.setAttribute('y', cy + 6.5); tx.setAttribute('text-anchor', 'middle'); tx.setAttribute('font-size', 18); tx.setAttribute('font-weight', 700); tx.setAttribute('font-family', 'sans-serif'); tx.setAttribute('fill', '#3b2f2a'); tx.textContent = 'ABCDEF'[labels.length];
-      g.appendChild(c); g.appendChild(tx); t.parentNode.replaceChild(g, t); labels.push({name, cx, cy});
+      const pill = t.previousElementSibling; if (pill && pill.nodeName === 'rect' && pill.getAttribute('rx') === '8' && pill.getAttribute('fill') === '#fffaf0') pill.remove(); g.appendChild(c); g.appendChild(tx); t.parentNode.replaceChild(g, t); labels.push({name, cx, cy});
     }
     if (labels.length >= 3) out = {labels, masked: new XMLSerializer().serializeToString(doc.documentElement)};
   } catch (e) {}
@@ -207,7 +258,7 @@ function build(spec) {
     const last = pi === spec.pages.length - 1, run = c => {Object.values(c.L).forEach((o, i) => c.after(i * .2, () => {o.glow = 1.2;})); c.emit('spark', {n: 36, box: [.1, 1.5, .1, .8, -.4, .5], v: [0, .12, 0], life: 2, size: .07, stagger: 2}); if (last) c.after(1, () => c.banner('讀完了！'));};
     const pt = hasArt ? pointOf(p.art.svg) : null; let point = null;
     if (pt) {let ans = pt.labels.findIndex(l => (p.terms || []).some(t => t.w === l.name)); if (ans < 0) ans = pt.labels.findIndex(l => p.text.includes(l.name)); if (ans < 0) ans = parseInt(hash(p.text), 36) % pt.labels.length; point = {labels: pt.labels, masked: pt.masked, ans, emoji: sc.mid};}
-    let play = Play.norm(p.play); if (play && play.type === 'label' && !point) play = null; if (!play) play = point ? {type: 'label'} : Play.fallback(p.text);
+    let play = Play.norm(p.play); if (play && play.type === 'label' && !point) play = null; if (!play && point) play = {type: 'label'};
     return {title: p.title, point, play, art: hasArt ? {name: p.art.name, svg: p.art.svg} : null, layers: defs, text: segs, plain: p.plain || '', narration: p.narration, keyTerms: p.terms.map(t => t.w.slice(0, 6)), emojis: [...(sc.back || []), ...sc.mid, ...(sc.front || [])].join(' '),
       q: {tag: `第 ${pi + 1} 頁 · 讀完想一想`, stem: p.q.stem, opts: p.q.opts, ans: p.q.ans, ok: p.q.ok, hints: p.q.opts.map(() => p.q.hint), run, wait: 3}};
   });

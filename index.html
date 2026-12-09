@@ -380,6 +380,37 @@
     .rl-main { padding: 8px 10px 10px; }
     .rl-b { font-size: 15px; max-width: 90%; } .pl-flaps { grid-template-columns: 1fr; } .pl-flap, .pl-flap .in { min-height: 112px; }
   }
+
+  /* ---- tidy top bar: teacher menu and settings */
+  .menu { position: relative; } .pop { position: fixed; z-index: 140; display: none; flex-direction: column; gap: 6px; min-width: 190px; padding: 10px; border-radius: 14px; background: rgba(12, 24, 52, .97); border: 1px solid var(--edge); box-shadow: 0 14px 30px rgba(0,0,0,.45); }
+  .pop.open { display: flex; } .pop > button { text-align: left; width: 100%; } .pop .prow { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--mute); }
+  .moretools { display: none; background: rgba(209, 154, 42, .08); border: 1px dashed #d9c7a0; border-radius: 12px; padding: 8px 10px 2px; margin-bottom: 8px; } .moretools.open { display: block; } .moretools .mrow { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .moretools .mrow .grow { flex: 1; }
+  .moretools .goalbox { margin: 4px 0 8px; } .moretools .goalbox .gk::after { content: ""; }
+  .leafpage .gloss.empty { display: none; }
+  .tools button#btnMore.on { background: #efe3c8; }
+  /* ---- game juice: floating XP, confetti, chest */
+  .xpf { position: fixed; z-index: 160; pointer-events: none; font: 800 17px/1 "Noto Sans TC", sans-serif; color: #ffd84a; text-shadow: 0 2px 0 #7a4a10, 0 0 12px rgba(255, 210, 80, .7); transform: translate(-50%, -50%); animation: xpf 1.2s ease-out forwards; white-space: nowrap; }
+  .xpf.lv { font-size: 24px; color: #fff; text-shadow: 0 2px 0 #3a9d6e, 0 0 16px rgba(111, 211, 160, .9); }
+  @keyframes xpf { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -80%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -260%) scale(1); } }
+  .cf { position: fixed; z-index: 159; pointer-events: none; width: 8px; height: 12px; border-radius: 2px; animation: cf var(--t) cubic-bezier(.2, .7, .4, 1) forwards; }
+  @keyframes cf { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 100% { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
+  .chest { display: flex; justify-content: center; align-items: center; height: 104px; margin-bottom: 6px; } .chest:empty { display: none; }
+  .chest .box { font-size: 64px; animation: chestshake .8s ease-in-out; filter: drop-shadow(0 6px 10px rgba(0,0,0,.4)); }
+  @keyframes chestshake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-12deg) scale(1.05); } 40% { transform: rotate(12deg) scale(1.1); } 60% { transform: rotate(-8deg) scale(1.15); } 80% { transform: rotate(6deg) scale(1.2); } }
+  .chest img { width: 150px; height: 104px; object-fit: cover; border-radius: 10px; border: 3px solid var(--gold); box-shadow: 0 0 0 4px rgba(232, 196, 106, .3), 0 10px 26px rgba(0,0,0,.5); animation: cardflip .7s cubic-bezier(.3, 1.4, .5, 1); background: #f1e3c3; }
+  @keyframes cardflip { from { transform: perspective(500px) rotateY(180deg) scale(.4); opacity: 0; } }
+  /* ---- map: quests, bottle note */
+  .quests { position: absolute; left: 20px; bottom: 20px; width: 250px; background: rgba(11, 24, 54, .82); border: 1px solid rgba(232, 196, 106, .4); border-radius: 14px; padding: 10px 14px; font-size: 13px; }
+  .quests .qk { font-size: 11px; color: var(--gold); display: flex; justify-content: space-between; } .quests ul { list-style: none; margin: 6px 0 0; padding: 0; } .quests li { display: flex; gap: 8px; align-items: flex-start; padding: 4px 0; line-height: 1.45; } .quests li i { font-style: normal; flex: none; }
+  .quests li.ok { color: var(--ok); text-decoration: line-through; } .quests li em { font-style: normal; color: var(--mute); font-size: 11.5px; margin-left: auto; flex: none; }
+  .quests .qb { margin-top: 6px; font-size: 11.5px; color: var(--mute); }
+  .bottlecard .bq-opt { display: block; width: 100%; text-align: left; white-space: normal; margin-top: 8px; padding: 10px 14px; border-radius: 12px; }
+  .bottlecard .bq-opt.right { border-color: var(--ok); background: rgba(111, 211, 160, .18); } .bottlecard .bq-opt.wrong { border-color: var(--red); background: rgba(224, 100, 79, .18); }
+  .bottlecard .paper { background: #f6ecd6; color: #2a2018; border-radius: 12px; padding: 14px 16px; font-family: "Noto Serif TC", serif; font-size: 17px; line-height: 1.7; box-shadow: inset 0 0 30px rgba(160, 110, 40, .25); }
+  .bottlecard .from { font-size: 12px; color: var(--mute); margin: 8px 0 4px; } .bottlecard .why { margin-top: 10px; font-size: 14px; line-height: 1.7; color: var(--ok); } .bottlecard .why.bad { color: #f0a090; }
+  @media (max-width: 600px) { .top .lbl { display: none; } .top button { padding: 5px 10px; } }
+  @media (max-width: 1240px) and (min-width: 901px) { .quests { left: auto; right: 20px; bottom: auto; top: 80px; } }
+  @media (max-width: 900px) { .quests { display: none; } .quests.peek { display: block; left: 10px; right: 10px; width: auto; top: auto; bottom: 12px; } }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
 </style>
 </head>
@@ -388,14 +419,10 @@
 <div class="top">
   <div class="brand" id="navHome"><b>翻頁島</b><span class="mono">PopIsle · Demo</span></div>
   <span class="lvchip" id="navLv" title="等級與經驗值"></span>
-  <button id="navUpload">老師上傳</button>
-  <button id="navMap">學習海圖</button>
-  <button id="navBook">收集冊</button>
-  <button id="navDash">老師後台</button>
-  <button id="navVoice" style="display:none" title="切換配音來源">語音：內建</button>
-  <button id="navSpeed" class="spdbtn" title="說話速度：點一下切換放慢或加快">🗣️ 1×</button>
-  <button id="navSound" title="聲音">🔊</button>
-  <button id="navReset" title="清除示範進度">重置</button>
+  <button id="navMap">🗺️<span class="lbl"> 學習海圖</span></button>
+  <button id="navBook">📒<span class="lbl"> 收集冊</span></button>
+  <div class="menu"><button id="navTeacher" title="老師用的功能">👩‍🏫<span class="lbl"> 老師</span> ▾</button><div class="pop" id="popTeacher"><button id="navUpload">＋ 上傳教材、AI 自編</button><button id="navDash">📊 老師後台</button><button id="navReset">↺ 清除示範進度</button></div></div>
+  <div class="menu"><button id="navSet" title="設定">⚙️</button><div class="pop" id="popSet"><div class="prow"><span>說話速度</span><button id="navSpeed" class="spdbtn" title="點一下切換放慢或加快">🗣️ 1×</button></div><div class="prow"><span>聲音</span><button id="navSound">🔊 開</button></div><div class="prow" id="voiceRow" style="display:none"><span>配音來源</span><button id="navVoice">內建</button></div></div></div>
 </div>
 
 <section class="scr on" id="scrStart"><div class="hero">
@@ -451,6 +478,7 @@
   <canvas id="map3d"></canvas>
   <div id="mapLabels"></div>
   <div class="maphead"><div class="k mono">Learning atlas · 學習海圖 · 我的書架</div><div class="t shelf"><select id="shGrade" aria-label="年級"></select><select id="shEd" aria-label="教材版本"></select><b id="mapCount"></b></div><div class="shinfo" id="shInfo"></div><div class="mapnote" id="mapNote"></div></div>
+  <div class="quests" id="questBox"></div>
   <div class="mapact"><button id="mapUpload">＋ 上傳教材</button><button id="mapAll">載入三課範例</button></div>
   <div class="dock" id="dock"><div><div class="k mono" id="dockK"></div><div class="t" id="dockT"></div><div class="b" id="dockB"></div></div><div class="dbtns"><button id="dockReview" style="display:none">複習一題</button><button class="primary" id="dockGo"></button></div></div>
   <div class="card" id="reviewCard"><div class="n mono" id="rvK"></div><h3 id="rvQ" style="font-size:18px;line-height:1.6"></h3><div id="rvOpts"></div><div class="fb" id="rvF"></div><button class="go" id="rvClose">關閉</button></div>
@@ -486,20 +514,20 @@
       <div style="display:flex;gap:8px"><button id="btnRevealClose" style="flex:1">再看看這一頁</button><button class="primary" id="btnToExam" style="flex:1">前往測驗 →</button></div>
     </div>
     <div class="card" id="doneCard">
-      <div class="n mono">Island cleared · 守島成功</div><h3 id="doneT"></h3><div class="dstars" id="dStars"></div>
+      <div class="chest" id="dChest"></div><div class="n mono">Island cleared · 守島成功</div><h3 id="doneT"></h3><div class="dstars" id="dStars"></div>
       <div class="stat"><div><b id="dScore"></b>測驗答對</div><div><b id="dTries"></b>提問嘗試次數</div><div><b id="dTerms"></b>點過的字詞</div></div>
       <div id="dMastery"></div><div class="lead" id="doneB"></div>
       <div style="display:flex;gap:8px"><button id="btnStay" style="flex:1">留在這一頁</button><button class="primary" id="btnBackMap" style="flex:1">回到學習海圖 →</button></div>
     </div>
     <div class="controls" id="teaserControls"><button id="btnPlay">⏸ 暫停</button><button class="spdbtn" id="btnSpeedT" title="對話速度：放慢或加快">🗣️ 1×</button><button id="btnTeaserReplay">⟲ 重看</button><button id="btnSkip" class="primary">跳過預告 ⏭</button></div>
-    <div class="controls" id="readControls" style="display:none"><button id="btnReplay">⟲ 重播翻頁</button><button id="btnTurn" class="primary">← 回到上一頁</button></div>
+    <div class="controls" id="readControls" style="display:none"><button id="btnReplay" style="display:none">⟲ 重播翻頁</button><button id="btnTurn" class="primary">← 回到上一頁</button></div>
     <div class="prog" id="prog"></div>
   </div>
   <aside class="panel leafpage" id="leafPage">
     <div class="tabs"><span class="pgno mono" id="leafNo"></span><button class="on" data-tab="text">課文</button><button data-tab="quiz">紀錄</button><button data-tab="ai">素材</button></div>
     <div class="pane on" id="pane-text">
-      <div class="goalbox mini" id="goalBox"><div class="mono gk">學習目標</div><ul id="goals"></ul></div>
-      <div class="tools"><button class="readbtn rolebtn" id="btnRole" style="display:none">🎭 和角色聊天</button><button class="readbtn sprbtn" id="btnSprite">🧚 問書精靈</button><button class="readbtn" id="btnRead">🔈 朗讀課文</button><button class="readbtn" id="btnPlain">顯示白話翻譯</button><button class="readbtn" id="btnArt" style="display:none">🔍 放大插圖</button><span class="grow"></span><button class="readbtn" id="fontDown" title="字小一點">A−</button><button class="readbtn" id="fontUp" title="字大一點">A＋</button></div>
+      <div class="tools"><button class="readbtn rolebtn" id="btnRole" style="display:none">🎭 問角色</button><button class="readbtn" id="btnRead">🔈 朗讀</button><span class="grow"></span><button class="readbtn" id="btnMore" title="白話翻譯、放大插圖、字體大小、學習目標">⋯ 更多</button><button class="readbtn sprbtn" id="btnSprite" style="display:none">🧚 問書精靈</button></div>
+      <div class="moretools" id="moreTools"><div class="mrow"><button class="readbtn" id="btnPlain">顯示白話翻譯</button><button class="readbtn" id="btnArt" style="display:none">🔍 放大插圖</button><span class="grow"></span><button class="readbtn" id="fontDown" title="字小一點">A−</button><button class="readbtn" id="fontUp" title="字大一點">A＋</button></div><div class="goalbox" id="goalBox"><div class="mono gk">學習目標</div><ul id="goals"></ul></div></div>
       <div class="textwrap" id="textWrap">
         <div class="classic" id="classic"></div>
         <div class="plain" id="plain" style="display:none"></div>

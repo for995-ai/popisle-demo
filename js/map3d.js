@@ -186,7 +186,26 @@ const boat = grp(scene, -4, 0, -1.5);
 {const b = boat; put(b, G.box(.56, .24, 1.1), 0xfffaf0, 0, .14, 0); put(b, G.cone(.34, .52, 4), 0xfffaf0, 0, .14, .78, {r: [Math.PI / 2, Math.PI / 4, 0], s: [1, 1, .5]}); put(b, G.cone(.34, .52, 4), 0xfffaf0, 0, .14, -.78, {r: [-Math.PI / 2, Math.PI / 4, 0], s: [1, 1, .5]});
   put(b, G.box(.58, .07, 1.12), 0xe85a45, 0, .2, 0); put(b, G.cone(.36, .7, 4), 0xffffff, 0, .6, 0, {r: [0, Math.PI / 4, 0], s: [.7, 1, 1.5]}); put(b, G.cyl(.02, .02, .5, 4), 0x6b4a2f, 0, 1.1, 0); put(b, G.box(.03, .16, .26), 0xe8c46a, 0, 1.26, -.13);}
 const P = {x: -4, z: -1.5, h: Math.PI * .5, v: 0, target: null, keys: {}, docked: null};
-ensureCustom(); paintWater();
+// boat upgrades: the paper boat gains a flag, a lantern, a golden sail and a second sail as the student levels up
+const gear = [];
+function dressBoat(lv) {
+  gear.forEach(m => boat.remove(m)); gear.length = 0; const add = m => {gear.push(m); return m;};
+  if (lv >= 2) {add(put(boat, G.box(.03, .2, .34), 0xe85a45, 0, 1.26, -.2)); boat.children.forEach(c => {if (c.geometry && c.geometry.type === 'BoxGeometry' && c.position.y > 1.2 && !gear.includes(c)) c.visible = false;});}
+  if (lv >= 3) {add(put(boat, G.cyl(.1, .1, .16, 6), 0xffcf5a, 0, .36, .42, {mat: {emissive: 0xffb02e, emissiveIntensity: 1.4}})); add(put(boat, G.cyl(.012, .012, .2, 4), 0x6b4a2f, 0, .3, .42));}
+  if (lv >= 4) {const sail = boat.children.find(c => c.geometry && c.geometry.type === 'ConeGeometry' && c.position.y > .5); if (sail) {sail.material = sail.material.clone(); sail.material.color.set(0xffd84a); sail.material.emissive = new THREE.Color(0x8a5a00); sail.material.emissiveIntensity = .35;}}
+  if (lv >= 5) add(put(boat, G.cone(.26, .5, 4), 0xffffff, 0, .48, -.42, {r: [0, Math.PI / 4, 0], s: [.6, 1, 1.3]}));
+}
+// drifting message bottles: sail into one to fish it out (it holds a review question)
+const bottles = [];
+function bottleSpot() {for (let t = 0; t < 40; t++) {const x = (rnd() - .5) * 36, z = (rnd() - .5) * 28 + 1; if (islands.every(i => Math.hypot(i.d.x - x, i.d.z - z) > R0 + 2.2) && Math.hypot(P.x - x, P.z - z) > 5) return [x, z];} return [6, 10];}
+function makeBottle() {
+  const g = grp(scene, 0, 0, 0); put(g, G.cyl(.16, .2, .52, 8), 0x8fe0d0, 0, .1, 0, {mat: {transparent: true, opacity: .75, roughness: .1, emissive: 0x2a8a7a, emissiveIntensity: .35}, r: [0, 0, Math.PI / 2.6]});
+  put(g, G.cyl(.07, .07, .14, 6), 0x9a6a3a, .3, .22, 0, {r: [0, 0, Math.PI / 2.6]}); put(g, G.box(.18, .02, .26), 0xfff4d6, 0, .12, 0, {noShadow: true});
+  const ring = put(g, new THREE.TorusGeometry(.55, .045, 6, 28), 0xfff0a0, 0, .06, 0, {noShadow: true, r: [Math.PI / 2, 0, 0], mat: {emissive: 0xffd84a, emissiveIntensity: 1, transparent: true, opacity: .8}}); ring.material = ring.material.clone();
+  const b = {g, ring, alive: true, ph: rnd() * 6, wait: 0}; const [x, z] = bottleSpot(); g.position.set(x, 0, z); bottles.push(b); return b;
+}
+
+ensureCustom(); paintWater(); for (let i = 0; i < 3; i++) makeBottle();
 const wake = Array.from({length: 16}, () => {const m = put(scene, G.sph(.16, 0), 0xffffff, 0, -5, 0, {noShadow: true, mat: {transparent: true, opacity: .8}}); m.material = m.material.clone(); return {m, life: 0};}); let wakeT = 0, wakeI = 0;
 const splash = [];
 
@@ -259,6 +278,15 @@ function frame(now) {
     v3.set(i.d.x, 0, i.d.z + R0 + .9).project(camera); const r = canvas.getBoundingClientRect(); i.el.style.transform = `translate(-50%, 0) translate(${(v3.x + 1) / 2 * r.width}px, ${(1 - v3.y) / 2 * r.height}px)`; i.el.classList.toggle('near', P.docked === i);
   }
   for (let s = splash.length - 1; s >= 0; s--) {const p = splash[s]; p.life -= dt; p.vy -= 12 * dt; p.m.position.x += p.vx * dt; p.m.position.y += p.vy * dt; p.m.position.z += p.vz * dt; if (p.life <= 0 || p.m.position.y < -.3) {scene.remove(p.m); splash.splice(s, 1);}}
+  for (const b of bottles) {
+    if (!b.alive) {b.wait -= dt; if (b.wait <= 0) {const [x, z] = bottleSpot(); b.g.position.set(x, 0, z); b.g.visible = true; b.alive = true;} continue;}
+    b.g.position.y = Math.sin(T * 2 + b.ph) * .08; b.g.rotation.y = T * .4 + b.ph; b.ring.scale.setScalar(1 + (T * .8 + b.ph) % 1 * .6); b.ring.material.opacity = .8 * (1 - (T * .8 + b.ph) % 1);
+    if (Math.hypot(P.x - b.g.position.x, P.z - b.g.position.z) < 1.15) {
+      b.alive = false; b.g.visible = false; b.wait = 25; P.target = null; P.v *= .3; api.sfx.chime();
+      for (let q = 0; q < 10; q++) {const a = q / 10 * 6.28, m = put(scene, G.sph(.13, 0), 0xbff6ff, b.g.position.x, .2, b.g.position.z, {noShadow: true}); splash.push({m, vx: Math.cos(a) * 2, vz: Math.sin(a) * 2, vy: 4 + Math.random() * 2, life: 1});}
+      if (api.bottle) setTimeout(() => api.bottle(), 350);
+    }
+  }
   dots.forEach((d, k) => d.position.y = .1 + Math.sin(T * 1.5 + k) * .05); buoys.forEach((b, k) => {b.position.y = Math.sin(T * 1.8 + k * 2) * .08; b.rotation.z = Math.sin(T * 1.2 + k) * .12;});
   gulls.forEach(g => {const a = T * .35 + g.ph; g.g.position.set(Math.cos(a) * g.rad, g.h, Math.sin(a) * g.rad * .7); g.g.rotation.y = -a; const f = Math.sin(T * 7 + g.ph) * .5; g.l.rotation.z = f; g.r.rotation.z = -f;});
   // camera follows the boat loosely so the whole archipelago stays in view
@@ -268,8 +296,8 @@ function frame(now) {
 }
 function refreshCards() {for (const c of cardTex) {c.cd.redraw(); c.tex.needsUpdate = true;}}
 return {
-  refreshCards,
-  enter() {const was = active; active = true; resize(); sync(true); if (!was) {last = performance.now(); requestAnimationFrame(frame);}},
+  refreshCards, dressBoat, get bottles() {return bottles;},
+  enter() {const was = active; active = true; resize(); sync(true); if (api.level) dressBoat(api.level()); if (!was) {last = performance.now(); requestAnimationFrame(frame);}},
   leave() {active = false; P.keys = {};}, sync: () => sync(true), get P() {return P;}, islands,
 };
 };

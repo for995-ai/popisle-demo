@@ -50,6 +50,7 @@ function offline(L, role, q, got) {
 const PROMPT = (L, role, text, hist, q, got, grade) => `你在一本立體書互動課程裡扮演「${role.name}」，和臺灣${grade || '國中'}的學生對話。課名〈${L.title}〉。
 角色設定：${role.persona || '親切、生動'}。用第一人稱、符合角色的身分和口吻，臺灣繁體中文，每次回答 70 字以內，口語、生動，適合國中生。
 規則：
+- 你也是學生讀這一課的小幫手：學生問課文裡看不懂的地方（字詞、句子、重點），就根據課文、用角色的口吻簡單說明；如果問的是練習題或測驗的答案，不要直接說出，改用一個提示引導他自己想。
 - 只談和這一課有關的內容。內容必須符合下面的課文，不可以編造課文以外的史實、數字或細節；不確定的事，就用角色的口吻說自己不清楚。
 - 學生問到和某個「秘密」有關的事，就用角色的口吻把那個秘密說出來（一次只說一個）。學生還沒問到時不要直接說出秘密，可以給一點暗示，鼓勵他繼續問。
 - 學生說了不適當、或和課程無關的話，用角色的口吻溫和地把話題帶回這一課。
@@ -120,7 +121,7 @@ async function send(raw) {
   if (r.reveal >= 0 && !c.got[r.reveal]) {
     c.got[r.reveal] = 1; const n = c.got.filter(Boolean).length, all = n === c.role.secrets.length; c.save();
     const tag = document.createElement('div'); tag.className = 'rl-secret'; tag.innerHTML = `🔓 秘密 ${n}/${c.role.secrets.length}：${esc(c.role.secrets[r.reveal].fact)}`; $('rlLog').appendChild(tag); $('rlLog').scrollTop = $('rlLog').scrollHeight;
-    A.sfx('ok'); A.xp(8, '問出一個秘密'); A.record(`問出${c.role.name}的秘密 ${n}`);
+    A.sfx('ok'); A.xp(8, '問出一個秘密'); try {const r = tag.getBoundingClientRect(); Game.confetti(r.left + r.width / 2, r.top, all ? 70 : 24);} catch (e) {} A.record(`問出${c.role.name}的秘密 ${n}`);
     if (all) {const d = document.createElement('div'); d.className = 'rl-done'; d.innerHTML = `🏅 任務完成：${esc(c.role.mission)}`; $('rlLog').appendChild(d); $('rlLog').scrollTop = $('rlLog').scrollHeight; A.sfx('chime'); A.xp(25, '對話任務完成'); A.done(c.L);}
   }
   progress(); c.busy = false; $('rlGo').disabled = false; $('rlIn').focus();

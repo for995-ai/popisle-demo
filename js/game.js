@@ -45,10 +45,43 @@ function weakest(L) {
 // ---------------------------------------------------------------- XP, levels, stars
 const levelOf = xp => Math.floor(Math.sqrt(xp / 50)) + 1, xpFor = lv => 50 * (lv - 1) * (lv - 1);
 function hud() {const g = st(), lv = levelOf(g.xp), a = xpFor(lv), b = xpFor(lv + 1), el = $('navLv'); if (el) {el.innerHTML = `<b>Lv.${lv}</b><i><s style="width:${Math.round((g.xp - a) / (b - a) * 100)}%"></s></i><span>${g.xp} XP</span>`;}}
-function xp(n, why) {
-  const g = st(), before = levelOf(g.xp); g.xp += n; A.save(); hud();
-  toast(`+${n} XP${why ? '　' + why : ''}`); if (levelOf(g.xp) > before) setTimeout(() => toast(`升級！Lv.${levelOf(g.xp)}`, 'lv'), 700);
+// where the student last touched: rewards pop up right there, so the feedback is on the thing they did
+let lastPt = null; addEventListener('pointerdown', e => {lastPt = {x: e.clientX, y: e.clientY, t: performance.now()};}, true);
+const here = () => lastPt && performance.now() - lastPt.t < 2500 ? lastPt : null;
+function float(text, x, y, cls) {const el = document.createElement('div'); el.className = 'xpf ' + (cls || ''); el.textContent = text; el.style.left = x + 'px'; el.style.top = y + 'px'; document.body.appendChild(el); setTimeout(() => el.remove(), 1300);}
+const CF = ['#e0644f', '#e8c46a', '#6fd3a0', '#7fa8d9', '#c98fd8', '#fff'];
+function confetti(x, y, n) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; const p = x == null ? (here() || {x: innerWidth / 2, y: innerHeight / 2}) : {x, y};
+  for (let i = 0; i < (n || 28); i++) {const el = document.createElement('i'), a = Math.random() * Math.PI * 2, r = 80 + Math.random() * 160, t = .8 + Math.random() * .7; el.className = 'cf'; el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; el.style.background = CF[i % CF.length];
+    el.style.setProperty('--x', Math.cos(a) * r + 'px'); el.style.setProperty('--y', Math.sin(a) * r * .7 + 140 * t + 'px'); el.style.setProperty('--r', (Math.random() * 900 - 450) + 'deg'); el.style.setProperty('--t', t + 's'); document.body.appendChild(el); setTimeout(() => el.remove(), t * 1000 + 100);}
 }
+function xp(n, why) {
+  const g = st(), before = levelOf(g.xp); g.xp += n; A.save(); hud(); const p = here();
+  if (p) float(`+${n} XP`, p.x, p.y - 24); toast(`+${n} XP${why ? '　' + why : ''}`);
+  if (levelOf(g.xp) > before) setTimeout(() => {toast(`升級！Lv.${levelOf(g.xp)}`, 'lv'); float(`升級！Lv.${levelOf(g.xp)}`, innerWidth / 2, innerHeight * .4, 'lv'); confetti(innerWidth / 2, innerHeight * .4, 60); if (A.onLevel) A.onLevel(levelOf(g.xp));}, 700);
+  setTimeout(checkQuests, 900);
+}
+
+// ---------------------------------------------------------------- voyage quests (shown on the map)
+// each quest checks the saved state; finishing one pays out once. Three are shown at a time, in order.
+const QUESTS = [
+  {id: 'isl1', t: '守住第一座島（完成測驗）', xp: 30, ok: (g, S) => Object.keys(S.done).length >= 1},
+  {id: 'bot1', t: '開船撈起一個漂流瓶', xp: 20, ok: g => (g.bottles || 0) >= 1},
+  {id: 'play3', t: '完成 3 個立體書機關', xp: 25, ok: g => (g.plays || 0) >= 3},
+  {id: 'role1', t: '問出一位角色的全部秘密', xp: 30, ok: g => Object.values(g.roles || {}).some(r => r && r.length && r.every(Boolean) && r.length >= 2)},
+  {id: 'star3', t: '在一座島拿到 ★★★', xp: 30, ok: (g, S) => Object.values(S.done).some(d => d.stars >= 3)},
+  {id: 'bot3', t: '撈起 3 個漂流瓶', xp: 30, ok: g => (g.bottles || 0) >= 3},
+  {id: 'isl3', t: '守住 3 座島', xp: 50, ok: (g, S) => Object.keys(S.done).length >= 3},
+  {id: 'lv4', t: '升到 Lv.4，紙船換上金帆', xp: 40, ok: g => levelOf(g.xp) >= 4},
+  {id: 'play10', t: '完成 10 個立體書機關', xp: 40, ok: g => (g.plays || 0) >= 10},
+];
+function quests() {const g = st(), done = g.quests || {}; return QUESTS.filter(q => !done[q.id]).slice(0, 3).map(q => ({...q, met: q.ok(g, A.state())}));}
+function checkQuests() {
+  const g = st(), S = A.state(); g.quests = g.quests || {}; let paid = false;
+  for (const q of QUESTS.filter(q => !g.quests[q.id]).slice(0, 3)) if (q.ok(g, S)) {g.quests[q.id] = 1; paid = true; g.xp += q.xp; toast(`航海任務完成：${q.t}　+${q.xp} XP`, 'lv'); confetti(innerWidth / 2, innerHeight * .3, 50);}
+  if (paid) {A.save(); hud(); if (A.onQuest) A.onQuest();}
+}
+function count(key, n) {const g = st(); g[key] = (g[key] || 0) + (n || 1); A.save(); setTimeout(checkQuests, 400);}
 function toast(text, kind) {
   let box = $('toasts'); if (!box) {box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box);}
   const t = document.createElement('div'); t.className = 'toast ' + (kind || ''); t.textContent = text; box.appendChild(t); setTimeout(() => t.classList.add('out'), 1900); setTimeout(() => t.remove(), 2500);
@@ -129,5 +162,5 @@ const rubricHTML = (sc, good, next) => `<div class="rub">${RUBRIC.map((r, i) => 
 const selfCheckHTML = () => `<div class="rub self"><div class="rk">寫完了？用這三點檢查自己：</div>${RUBRIC.map((r, i) => `<label class="rc"><input type="checkbox" data-i="${i}"> ${r}</label>`).join('')}</div>`;
 
 function bind(api) {A = api; hud();}
-return {bind, hud, xp, toast, answer, mastery, concepts, weakest, starsOf, starStr, hearts, openBook, spriteOpen, grade, rubricHTML, selfCheckHTML, RUBRIC, levelOf, bkt, retrieve};
+return {bind, hud, xp, toast, float, confetti, quests, checkQuests, count, QUESTS, answer, mastery, concepts, weakest, starsOf, starStr, hearts, openBook, spriteOpen, grade, rubricHTML, selfCheckHTML, RUBRIC, levelOf, bkt, retrieve};
 })();
