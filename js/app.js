@@ -14,16 +14,18 @@ let ST = {gen: {}, done: {}, custom: [], rec: {}, shelf: {grade: '七上', editi
 try {Object.assign(ST, JSON.parse(localStorage.getItem('popisle-demo') || '{}'));} catch (e) {}
 if (!ST.shelf || !Curri.GNAME[ST.shelf.grade]) ST.shelf = {grade: '七上', edition: '不指定'};
 // which islands this bookshelf shows: sample lessons always; teacher lessons of the chosen grade (and edition, when one is chosen)
-const onShelf = l => !l.custom || !l.grade || (l.grade === ST.shelf.grade && (ST.shelf.edition === '不指定' || !l.edition || l.edition === '不指定' || l.edition === ST.shelf.edition));
+const onShelf = l => !l.custom || (l.demo ? Curri.stage(ST.shelf.grade) === l.school : !l.grade || (l.grade === ST.shelf.grade && (ST.shelf.edition === '不指定' || !l.edition || l.edition === '不指定' || l.edition === ST.shelf.edition)));
 const save = () => {try {localStorage.setItem('popisle-demo', JSON.stringify(ST));} catch (e) {}};
 // voice and dialogue speed (0.75× – 1.5×): recorded clips, Claude voice, the device voice, typed dialogue and the pauses of the preview
 const SPEEDS = [.75, 1, 1.25, 1.5], SPD = () => SPEEDS.includes(ST.speed) ? ST.speed : 1;
 const speedLabel = () => `${SPD() < 1 ? '🐢' : SPD() > 1 ? '🐇' : '🗣️'} ${SPD()}×`;
 function cycleSpeed() {ST.speed = SPEEDS[(SPEEDS.indexOf(SPD()) + 1) % SPEEDS.length]; save(); AU.rate(SPD()); document.querySelectorAll('.spdbtn').forEach(b => b.textContent = speedLabel()); try {Game.toast(`說話速度 ${SPD()}×${SPD() < 1 ? '（放慢）' : SPD() > 1 ? '（加快）' : '（正常）'}`);} catch (e) {}}
 const justGen = new Set();
+// built-in demo lessons (js/demos.js): 國中、高中 × 國文、數學、英文. They sit on the shelf of their school stage.
+const DEMO_IDS = (typeof DEMOS !== 'undefined' ? DEMOS : []).map(sp => {try {CUSTOM.push(Custom.build(sp)); return sp.id;} catch (e) {console.warn('demo', sp.id, e); return null;}}).filter(Boolean);
 ST.custom = (ST.custom || []).filter(spec => {try {CUSTOM.push(Custom.build(spec)); return true;} catch (e) {delete ST.gen[spec.id]; return false;}});
 Custom.onArt = () => {if (typeof artCache !== 'undefined') for (const k in artCache) if (k.includes(':art')) delete artCache[k]; try {map3d.refreshCards();} catch (e) {}};
-ST.custom.forEach(sp => Custom.prepare(sp));
+ST.custom.forEach(sp => Custom.prepare(sp)); (typeof DEMOS !== 'undefined' ? DEMOS : []).forEach(sp => Custom.prepare(sp));
 // hosted page only: ask Claude (lesson analysis) and Claude voice. Both are optional; everything works without them.
 let SAMPLE = null, TTS = null, claudeVoice = false;
 // AI: Claude through claude.ai, or our own /api/ai on the self-hosted site (see js/ai.js). TTS only exists on claude.ai.
@@ -41,6 +43,8 @@ AIConn.connect().then(x => {SAMPLE = x; aiBadges(); if (typeof renderUnits === '
 try {if (window.claude && window.claude.use) window.claude.use('tts').then(x => {TTS = x; if (x) document.getElementById('voiceRow').style.display = '';}).catch(() => {});} catch (e) {}
 
 // ---------------------------------------------------------------------------------------------- audio
+// mostly Latin letters → read it in English
+const isEn = t => {const s = String(t).replace(/（[^）]*）|\([^)]*[一-鿿][^)]*\)/g, ''), a = (s.match(/[A-Za-z]/g) || []).length, h = (s.match(/[一-鿿]/g) || []).length; return a > 8 && a > h * 2;};
 const AU = (() => {
   let ac = null, master = null, musicG = null, on = true, cur = null, timer = null, cfg = null, next = 0, step = 0, seed = 5, idx = 2, level = .5, ducked = false, readEl = null;
   const ctx = () => {if (!ac) {try {ac = new (window.AudioContext || window.webkitAudioContext)(); master = ac.createGain(); master.connect(ac.destination); musicG = ac.createGain(); musicG.gain.value = 0; musicG.connect(master);} catch (e) {ac = null;}} return ac;};
@@ -80,9 +84,9 @@ const AU = (() => {
         const me = {res, el: null, synth: false, to: null};
         const done = () => {if (cur !== me) return; cur = null; ducked = false; setMusic(); res();};
         const byTimer = () => {me.to = setTimeout(done, Math.max(1200, (VOICE[key] || text.length * .24) * 1000 / SPD()));};
-        const bySynth = () => {try {if (!on) return byTimer(); const u = new SpeechSynthesisUtterance(text.replace(/[「」]/g, '')); u.lang = 'zh-TW'; u.rate = .95 * SPD(); u.onend = done; u.onerror = () => byTimer(); me.synth = true; speechSynthesis.speak(u); me.to = setTimeout(done, Math.max(2500, text.length * 350 / SPD()));} catch (e) {byTimer();}};
+        const bySynth = () => {try {if (!on) return byTimer(); const u = new SpeechSynthesisUtterance(text.replace(/[「」]/g, '')); u.lang = isEn(text) ? 'en-US' : 'zh-TW'; u.rate = .95 * SPD(); u.onend = done; u.onerror = () => byTimer(); me.synth = true; speechSynthesis.speak(u); me.to = setTimeout(done, Math.max(2500, text.length * 350 / SPD()));} catch (e) {byTimer();}};
         cur = me; ducked = true; setMusic();
-        var tryNext; if (opts && opts.tts && on) {me.tts = opts.tts; me.to = setTimeout(done, 40000); opts.tts.speak(text.replace(/[「」]/g, ''), {voice: opts.voice || 'buttery', rate: Math.max(.7, Math.min(1.5, SPD()))}).then(done).catch(() => {if (cur !== me) return; me.tts = null; clearTimeout(me.to); opts.noFile ? bySynth() : tryNext();}); return;}
+        var tryNext; if (opts && opts.tts && on) {me.tts = opts.tts; me.to = setTimeout(done, 40000); opts.tts.speak(text.replace(/[「」]/g, ''), Object.assign({voice: opts.voice || 'buttery', rate: Math.max(.7, Math.min(1.5, SPD()))}, isEn(text) ? {language: 'en'} : {})).then(done).catch(() => {if (cur !== me) return; me.tts = null; clearTimeout(me.to); opts.noFile ? bySynth() : tryNext();}); return;}
         if (opts && opts.noFile) return bySynth();
         const exts = ['mp3', 'm4a', 'wav']; let ei = 0;
         tryNext = () => {
@@ -526,8 +530,8 @@ function renderText(segs) {
 function showPage(i) {
   const L = R.lesson, pg = L.pages[i], N = L.pages.length; R.page = i; L.keyTerms = pg.keyTerms; L.text = pg.text;
   $('pageTag').textContent = `第 ${i + 1} / ${N} 頁　${pg.title}`; renderText(pg.text); $('pageDots').innerHTML = L.pages.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}"></i>`).join(''); $('pageDots').style.display = '';
-  $('leafNo').textContent = `第 ${i + 1} / ${N} 頁　${pg.title}`; R.masked = R.labeling = false; R.placed = null; $('pageArt').classList.remove('big'); $('btnArt').style.display = pg.art ? '' : 'none'; if (pg.art) {$('pageArtImg').src = Custom.svgUrl(pg.art.svg); $('pageArtCap').textContent = '圖：' + pg.art.name + '（點一下關閉）';}
-  $('btnPlain').style.display = pg.plain ? '' : 'none'; $('plain').style.display = 'none'; $('plain').textContent = pg.plain; $('btnPlain').textContent = '顯示白話翻譯';
+  $('leafNo').textContent = `第 ${i + 1} / ${N} 頁　${pg.title}`; R.masked = R.labeling = false; R.placed = null; $('pageArt').classList.remove('big'); $('btnArt').style.display = pg.art ? '' : 'none'; if (pg.art) {$('pageArtImg').src = Custom.artUrl(pg.art.svg); $('pageArtCap').textContent = '圖：' + pg.art.name + '（點一下關閉）';}
+  $('btnPlain').style.display = pg.plain ? '' : 'none'; $('plain').style.display = 'none'; $('plain').textContent = pg.plain; $('btnPlain').textContent = L.subject === '英文' ? '顯示中文翻譯' : '顯示白話翻譯';
   $('gloss').className = 'gloss empty'; $('gloss').innerHTML = '<div class="w">　</div><div class="d">點金色字詞，看解釋和立體書的變化。</div>';
   R.tex.readL = pageTex(L, 'readL'); const back = R.tex.readL; back.wrapS = THREE.RepeatWrapping; back.repeat.x = -1; back.offset.x = 1; leafBack.material.map = back; leafBack.material.needsUpdate = true;
   const q = pg.q, r0 = R, goNext = () => {BQ.hide(); if (i === N - 1) return showReveal(); const r = R; runId++; AU.stopVoice(); showSub(null); AU.sfx.page(); S.fold = {t: 0, fn: () => {if (R !== r) return; AU.stopVoice(); showSub(null); clearFx(); mountLayers(L.pages[i + 1].layers); S.popManual = null; S.pop = 0; S.theta = 0; S.turnT = -1; setLeaf(0); showPage(i + 1); turn(1);}};};
@@ -651,7 +655,7 @@ $('st0').onclick = startTeaser; $('st1').onclick = () => {if (S.mode !== 'read')
 $('st3').onclick = () => {if (S.mode !== 'read') enterRead(); showReveal();}; $('st4').onclick = startExam;
 $('btnRevealClose').onclick = () => $('reveal').classList.remove('show'); $('btnToExam').onclick = startExam;
 $('btnStay').onclick = () => $('doneCard').classList.remove('show'); $('btnBackMap').onclick = () => show('map');
-$('btnPlain').onclick = () => {const on = $('plain').style.display === 'none'; $('plain').style.display = on ? '' : 'none'; $('btnPlain').textContent = on ? '隱藏白話翻譯' : '顯示白話翻譯'; if (on) record('打開了白話翻譯');};
+$('btnPlain').onclick = () => {const on = $('plain').style.display === 'none', w = R.lesson.subject === '英文' ? '中文翻譯' : '白話翻譯'; $('plain').style.display = on ? '' : 'none'; $('btnPlain').textContent = (on ? '隱藏' : '顯示') + w; if (on) record('打開了白話翻譯');};
 let fontK = 0; const setFont = d => {fontK = Math.max(-1, Math.min(3, fontK + d)); $('classic').style.fontSize = (19.5 + fontK * 2) + 'px';}; $('fontUp').onclick = () => setFont(1); $('fontDown').onclick = () => setFont(-1);
 $('btnTurn').onclick = () => {if (S.turnT >= 0) return; turn(S.theta < .01 ? 1 : -1);};
 $('btnReplay').onclick = () => {S.theta = 0; S.pop = 0; S.turnT = -1; setLeaf(0); setTimeout(() => turn(1), 250);};
@@ -683,14 +687,14 @@ $('navReset').onclick = () => {ST = {gen: {}, done: {}, custom: [], rec: {}, she
 $('navDash').onclick = () => {AU.unlock(); show('dash');};
 $('navVoice').onclick = e => {claudeVoice = !claudeVoice; e.currentTarget.textContent = claudeVoice ? 'Claude' : '內建';};
 $('goTeacher').onclick = () => {AU.unlock(); tpFromShelf(); show('upload');};
-const genAll = () => {for (const l of LESSONS) if (!ST.gen[l.id]) {ST.gen[l.id] = true; justGen.add(l.id);} save();};
+const genAll = () => {for (const l of LESSONS.concat(CUSTOM.filter(c => c.demo))) if (!ST.gen[l.id]) {ST.gen[l.id] = true; justGen.add(l.id);} save();};
 $('goStudent').onclick = () => {AU.unlock(); genAll(); show('map');}; $('mapAll').onclick = () => {genAll(); renderMap();}; $('mapUpload').onclick = () => {tpFromShelf(); show('upload');};
 
 // ---- upload + analysis
 let upSubj = 'boat', upBusy = false, upMode = 'topic';
 const STEPS = {mat: ['讀取教材', '切分頁面', 'AI 整理課文、分頁、出題', 'AI 繪製插圖、組裝紙雕場景', '產生預告、提問與測驗'], topic: ['讀取老師的需求', '查詢課綱範圍與各版本的排課', 'AI 編寫課文、分頁、出題', 'AI 繪製每一頁的插圖', '組裝立體書：預告、提問、測驗']};
 const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-const artThumbs = sp => `<div class="thumbs">${sp.pages.map(pg => pg.art && pg.art.svg ? `<img class="artth" alt="${esc(pg.art.name)}" title="${esc(pg.art.name)}" src="${Custom.svgUrl(pg.art.svg)}">` : `<span class="tagc" style="font-size:18px">${[...(pg.scene.back || []), ...pg.scene.mid, ...(pg.scene.front || [])].join(' ')}</span>`).join('')}</div>`;
+const artThumbs = sp => `<div class="thumbs">${sp.pages.map(pg => pg.art && pg.art.svg ? `<img class="artth" alt="${esc(pg.art.name)}" title="${esc(pg.art.name)}" src="${Custom.artUrl(pg.art.svg)}">` : `<span class="tagc" style="font-size:18px">${[...(pg.scene.back || []), ...pg.scene.mid, ...(pg.scene.front || [])].join(' ')}</span>`).join('')}</div>`;
 function setMode(m) {if (upBusy) return; upMode = m; document.querySelectorAll('#modeChips button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('paneTopic').style.display = m === 'topic' ? '' : 'none'; $('paneMat').style.display = m === 'mat' ? '' : 'none'; $('confirmBox').style.display = 'none'; pending = null; initUpload();}
 document.querySelectorAll('#modeChips button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 
@@ -813,7 +817,7 @@ function showConfirm() {
   box.innerHTML = `<h2 style="margin-top:0">老師確認</h2><div class="sub2">給 <b>${Curri.GNAME[sp.grade] || ''}・${Curri.edName(sp.edition)}</b> 的學生。可以改課名、拿掉不要的頁。確認後才會出現在這個書架的海圖上。</div>${sp.curri ? `<div class="pv curbox"><b style="color:var(--gold)">課綱對照</b>　${esc(sp.curri.finding)}${sp.curri.units.length ? '<br>' + sp.curri.units.map(u => `<span class="tagc">${Curri.SHORT(u.grade)}｜${u.unit}　${u.codes.join(' ')}</span>`).join('') : ''}</div>` : ''}
     <label class="fl">課名<input id="cfTitle" maxlength="12" value="${sp.title.replace(/"/g, '&quot;')}"></label>
     <div class="fl">懸念提問</div><div class="pv">${sp.hook}</div>
-    <div class="fl">這本書的 ${sp.pages.length} 頁（點 ✕ 可以拿掉一頁，至少留 2 頁）</div><div id="cfPages">${sp.pages.map((pg, i) => `<div class="pv pgc" data-i="${i}">${pg.art && pg.art.svg ? `<img alt="" src="${Custom.svgUrl(pg.art.svg)}">` : ''}<b>第 ${i + 1} 頁　${pg.title}</b>　<span style="font-size:18px">${[...(pg.scene.back || []), ...pg.scene.mid].join(' ')}</span><button class="tbtn" style="float:right;padding:2px 9px">✕</button><br>${pg.text.replace(/</g, '&lt;')}<br><span style="color:var(--gold)">提問：</span>${pg.q.stem.replace(/</g, '&lt;')}</div>`).join('')}</div>
+    <div class="fl">這本書的 ${sp.pages.length} 頁（點 ✕ 可以拿掉一頁，至少留 2 頁）</div><div id="cfPages">${sp.pages.map((pg, i) => `<div class="pv pgc" data-i="${i}">${pg.art && pg.art.svg ? `<img alt="" src="${Custom.artUrl(pg.art.svg)}">` : ''}<b>第 ${i + 1} 頁　${pg.title}</b>　<span style="font-size:18px">${[...(pg.scene.back || []), ...pg.scene.mid].join(' ')}</span><button class="tbtn" style="float:right;padding:2px 9px">✕</button><br>${pg.text.replace(/</g, '&lt;')}<br><span style="color:var(--gold)">提問：</span>${pg.q.stem.replace(/</g, '&lt;')}</div>`).join('')}</div>
     <div class="fl">測驗</div><div class="pv">${sp.exam.map((q, i) => `${i + 1}. （${q.tag}）${(q.q || q.stem).slice(0, 50)}`).join('<br>')}</div>
     <div class="uprow"><span class="grow">${sp.origin === 'topic' ? 'AI 自編的課文和插圖，請老師核對正確性再發布。' : sp.by === 'ai' ? 'AI 整理的內容請老師看過再發布。' : '離線版用原文分頁、課文填空出題。'}</span><button class="primary" id="cfPublish">發布到海圖 →</button></div>`;
   const off = new Set(); box.querySelectorAll('.pgc .tbtn').forEach(b => b.onclick = () => {const el = b.parentElement, i = +el.dataset.i; if (off.has(i)) off.delete(i); else if (sp.pages.length - off.size > 2) off.add(i); el.style.opacity = off.has(i) ? .35 : 1;});
@@ -909,7 +913,7 @@ function renderShelf() {
 const shelfChange = () => {ST.shelf = {grade: $('shGrade').value, edition: $('shEd').value}; fillEd($('shEd'), ST.shelf.grade, ST.shelf.edition); ST.shelf.edition = $('shEd').value; save(); renderShelf(); map3d.sync(false); AU.sfx.page();};
 $('shGrade').onchange = shelfChange; $('shEd').onchange = shelfChange;
 function renderMap() {renderShelf(); Game.checkQuests(); renderQuests(); const n = map3d.enter(); AU.music(MAP_MUSIC, .28);
-  $('mapNote').textContent = ALL().some(l => ST.gen[l.id] && onShelf(l)) ? '點島嶼，紙船就會開過去；也可以用方向鍵或 WASD 自己開。靠岸後按「進入立體書」。' : '這個書架的島都還是藍圖。請老師先上傳這個年級的教材，或按右上角「載入三課範例」。';}
+  $('mapNote').textContent = ALL().some(l => ST.gen[l.id] && onShelf(l)) ? '點島嶼，紙船就會開過去；也可以用方向鍵或 WASD 自己開。靠岸後按「進入立體書」。' : '這個書架的島都還是藍圖。請老師先上傳這個年級的教材，或按右上角「載入範例課」。';}
 $('planClose').onclick = () => $('planCard').classList.remove('show');
 
 // ---------------------------------------------------------------------------------------------- boot

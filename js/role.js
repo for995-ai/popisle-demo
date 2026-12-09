@@ -17,7 +17,8 @@ function norm(r) {
   if (!r || typeof r !== 'object' || !S(r.name)) return null;
   const secrets = (Array.isArray(r.secrets) ? r.secrets : []).filter(s => s && S(s.fact)).slice(0, 3).map(s => ({fact: S(s.fact).slice(0, 80), ask: S(s.ask).slice(0, 20), keys: (Array.isArray(s.keys) ? s.keys : []).map(S).filter(k => k && k.length <= 8).slice(0, 5)}));
   if (secrets.length < 2) return null;
-  return {name: S(r.name).slice(0, 8), emoji: S(r.emoji).slice(0, 4) || '🙂', persona: S(r.persona).slice(0, 40), hello: S(r.hello).slice(0, 80) || `你好，我是${S(r.name)}。`, mission: S(r.mission).slice(0, 20) || `問出${S(r.name)}的秘密`, secrets};
+  const en = /^[\x20-\x7e]+$/.test(S(r.name));
+  return {name: S(r.name).slice(0, en ? 16 : 8), emoji: S(r.emoji).slice(0, 4) || '🙂', persona: S(r.persona).slice(0, 40), hello: S(r.hello).slice(0, 80) || `你好，我是${S(r.name)}。`, mission: S(r.mission).slice(0, 20) || `問出${S(r.name)}的秘密`, secrets};
 }
 /** A role for a lesson without one (offline lessons, older lessons): an island guide who knows one point per page. */
 function fallback(L) {
@@ -29,9 +30,9 @@ function fallback(L) {
 
 // ---------------------------------------------------------------- matching (offline)
 function match(q, role, got) {
-  let best = -1, bs = 0; const gq = grams(q);
+  let best = -1, bs = 0; const gq = grams(q.toLowerCase()), ql = q.toLowerCase();
   role.secrets.forEach((s, i) => {
-    if (got[i]) return; let sc = s.keys.filter(k => q.includes(k)).length * 1.2; const g = grams(s.fact + s.ask); let n = 0; gq.forEach(x => {if (g.has(x)) n++;}); sc += n / Math.sqrt(gq.size + 1);
+    if (got[i]) return; let sc = s.keys.filter(k => ql.includes(String(k).toLowerCase())).length * 1.2; const g = grams((s.fact + s.ask).toLowerCase()); let n = 0; gq.forEach(x => {if (g.has(x)) n++;}); sc += n / Math.sqrt(gq.size + 1);
     if (sc > bs) {bs = sc; best = i;}
   });
   return bs >= 1 ? best : -1;
@@ -117,14 +118,14 @@ async function send(raw) {
   bubble('me', q); c.hist.push({me: 1, t: q}); A.record(`問${c.role.name}：「${q}」`);
   const wait = bubble('bot wait', '……');
   const r = await think(c.L, c.role, q, c.got, c.hist); wait.remove(); if (cur !== c) return;
-  c.hist.push({me: 0, t: r.reply}); await say(r.reply); if (cur !== c) return;
+  c.hist.push({me: 0, t: r.reply}); say(r.reply); c.busy = false; $('rlGo').disabled = false; // the next question can be asked while the reply is still being typed
   if (r.reveal >= 0 && !c.got[r.reveal]) {
     c.got[r.reveal] = 1; const n = c.got.filter(Boolean).length, all = n === c.role.secrets.length; c.save();
     const tag = document.createElement('div'); tag.className = 'rl-secret'; tag.innerHTML = `🔓 秘密 ${n}/${c.role.secrets.length}：${esc(c.role.secrets[r.reveal].fact)}`; $('rlLog').appendChild(tag); $('rlLog').scrollTop = $('rlLog').scrollHeight;
     A.sfx('ok'); A.xp(8, '問出一個秘密'); try {const r = tag.getBoundingClientRect(); Game.confetti(r.left + r.width / 2, r.top, all ? 70 : 24);} catch (e) {} A.record(`問出${c.role.name}的秘密 ${n}`);
     if (all) {const d = document.createElement('div'); d.className = 'rl-done'; d.innerHTML = `🏅 任務完成：${esc(c.role.mission)}`; $('rlLog').appendChild(d); $('rlLog').scrollTop = $('rlLog').scrollHeight; A.sfx('chime'); A.xp(25, '對話任務完成'); A.done(c.L);}
   }
-  progress(); c.busy = false; $('rlGo').disabled = false; $('rlIn').focus();
+  progress(); if (!matchMedia('(pointer: coarse)').matches) $('rlIn').focus();
 }
 function open(L) {
   const role = L.role; if (!role) return; ui(); const g = A.store(); const saved = g[L.id] || [];

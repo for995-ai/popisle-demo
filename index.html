@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>翻頁島 PopIsle｜立體書學習平台 DEMO</title>
+<link rel="stylesheet" href="fonts/wenkai.css">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600;900&family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -412,6 +413,9 @@
   @media (max-width: 1240px) and (min-width: 901px) { .quests { left: auto; right: 20px; bottom: auto; top: 80px; } }
   @media (max-width: 900px) { .quests { display: none; } .quests.peek { display: block; left: 10px; right: 10px; width: auto; top: auto; bottom: 12px; } }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
+  /* ---- 霞鶩文楷 for everything students read: lesson text, questions, characters' lines */
+  .classic, .plain, .bq-stem, .bookq .bq-opt span, .rl-b, .rl-name, .card h3, .obox h2, .brand b, .pl-txt, .pl-strip span, .pl-flap p, .bottlecard .paper, .gloss .w, .gloss .d, #sub #subLine, .bigq, .hero h1, .rl-secret, .bq-pill { font-family: "LXGW WenKai TC", "Noto Serif TC", serif; }
+  .classic { letter-spacing: .02em; }
 </style>
 </head>
 <body>
@@ -431,7 +435,7 @@
   <p>老師上傳一課教材，海圖上就長出一座島。學生先看故事預告、猜一猜，再翻開立體書讀課文、回答問題。</p>
   <div class="row">
     <button class="primary" id="goTeacher">我是老師：上傳教材</button>
-    <button id="goStudent">直接體驗學生端（載入三課範例）</button>
+    <button id="goStudent">直接體驗學生端（載入範例課）</button>
   </div>
   <div class="flow"><span>① 上傳教材</span><i>→</i><span>② AI 解析、老師確認</span><i>→</i><span>③ 海圖長出島嶼</span><i>→</i><span>④ 立體書：預告・猜測・讀課文・揭曉・測驗</span></div>
 </div></section>
@@ -479,7 +483,7 @@
   <div id="mapLabels"></div>
   <div class="maphead"><div class="k mono">Learning atlas · 學習海圖 · 我的書架</div><div class="t shelf"><select id="shGrade" aria-label="年級"></select><select id="shEd" aria-label="教材版本"></select><b id="mapCount"></b></div><div class="shinfo" id="shInfo"></div><div class="mapnote" id="mapNote"></div></div>
   <div class="quests" id="questBox"></div>
-  <div class="mapact"><button id="mapUpload">＋ 上傳教材</button><button id="mapAll">載入三課範例</button></div>
+  <div class="mapact"><button id="mapUpload">＋ 上傳教材</button><button id="mapAll">載入範例課</button></div>
   <div class="dock" id="dock"><div><div class="k mono" id="dockK"></div><div class="t" id="dockT"></div><div class="b" id="dockB"></div></div><div class="dbtns"><button id="dockReview" style="display:none">複習一題</button><button class="primary" id="dockGo"></button></div></div>
   <div class="card" id="reviewCard"><div class="n mono" id="rvK"></div><h3 id="rvQ" style="font-size:18px;line-height:1.6"></h3><div id="rvOpts"></div><div class="fb" id="rvF"></div><button class="go" id="rvClose">關閉</button></div>
   <div class="card" id="planCard"><div class="n mono" id="planK"></div><h3 id="planT"></h3><div class="lead" id="planB" style="color:var(--ink)"></div><button class="go" id="planClose">知道了</button></div>
@@ -555,9 +559,12 @@
 <script src="js/ai.js"></script>
 <script src="js/curriculum.js"></script>
 <script src="js/units.js"></script>
+<script src="js/rough.js"></script>
+<script src="js/paper.js"></script>
 <script src="js/play.js"></script>
 <script src="js/role.js"></script>
 <script src="js/demo_organs.js"></script>
+<script src="js/demos.js"></script>
 <script src="js/custom.js"></script>
 <script src="js/map3d.js"></script>
 <script src="js/game.js"></script>

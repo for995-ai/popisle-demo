@@ -120,6 +120,8 @@ const THEMES = {
     }
     if (subj === '自然') put(g, G.cyl(.55, .6, .06, 16), 0x5ec8e6, 1.9, .33, 1.3, {mat: {roughness: .2}});
     else if (subj === '社會') {const hut = grp(g, 2.0, .3, 1.15, -.5); put(hut, G.box(.6, .45, .55), 0xf0d6a8, 0, .22, 0); put(hut, G.cone(.5, .4, 4), 0xc0503a, 0, .64, 0, {r: [0, Math.PI / 4, 0]});}
+    else if (subj === '數學') {const m = grp(g, 2.0, .3, 1.15, -.4); put(m, G.box(.5, .5, .5), 0xe8c46a, 0, .25, 0); put(m, G.box(.36, .36, .36), 0x6c8fbf, .1, .68, 0, {r: [0, .5, 0]}); put(m, G.cone(.22, .4, 4), 0xc9553f, .5, .2, .2); const ab = grp(g, -2.35, .3, -.9, .4); put(ab, G.box(.9, .06, .06), 0x7a5a3a, 0, .5, 0); for (let q = 0; q < 4; q++) put(ab, G.sph(.07), 0xe85a45, -.3 + q * .2, .5, 0);}
+    else if (subj === '英文') {const m = grp(g, 2.0, .3, 1.15, -.4); put(m, G.cyl(.05, .05, .9, 5), 0x7a5a3a, 0, .45, 0); put(m, G.box(.7, .26, .06), 0xfffaf0, .15, .82, 0); put(m, G.box(.6, .24, .06), 0xe9a7b0, -.1, .52, 0); const bub = put(g, G.sph(.32), 0xffffff, -2.2, 1.6, -.8, {s: [1.4, 1, .6]}); anim.push(t => {bub.position.y = 1.6 + Math.sin(t * 1.6) * .1;});}
     else {const ink = grp(g, 2.0, .3, 1.15, -.4); put(ink, G.cyl(.09, .11, .9, 8), 0xf4ead2, 0, .2, 0, {r: [0, 0, Math.PI / 2]}); put(ink, G.cyl(.12, .12, .12, 8), 0x8a3b2a, -.48, .2, 0, {r: [0, 0, Math.PI / 2]}); put(ink, G.cyl(.12, .12, .12, 8), 0x8a3b2a, .48, .2, 0, {r: [0, 0, Math.PI / 2]});}
   },
   math(g, anim) {   // 規劃中：可以動手摺的幾何
@@ -137,10 +139,11 @@ const WATER = new THREE.PlaneGeometry(120, 120, 60, 60); WATER.rotateX(-Math.PI 
 const waterBase = Float32Array.from(WATER.attributes.position.array);
 const water = new THREE.Mesh(WATER, new THREE.MeshStandardMaterial({vertexColors: true, flatShading: true, roughness: .28, metalness: .08})); water.receiveShadow = true; scene.add(water);
 const R0 = 3.2;
-const DEF = [{id: 'boat', x: -9.5, z: 1.5, top: 0x8fce86, rim: 0xecd9a6}, {id: 'water', x: 0, z: -7, top: 0x86cf9c, rim: 0xecd9a6}, {id: 'silk', x: 9.5, z: 1, top: 0xecc686, rim: 0xf5e2b4}, {id: 'english', x: 5.2, z: 9.5, top: 0xbcd0ea, rim: 0xd6e2f2}, {id: 'math', x: -5.2, z: 9.5, top: 0xbcd0ea, rim: 0xd6e2f2}];
+const DEF = [{id: 'boat', x: -9.5, z: 1.5, top: 0x8fce86, rim: 0xecd9a6}, {id: 'water', x: 0, z: -7, top: 0x86cf9c, rim: 0xecd9a6}, {id: 'silk', x: 9.5, z: 1, top: 0xecc686, rim: 0xf5e2b4}];
 const ghostMat = new THREE.MeshBasicMaterial({color: 0xd8f1ff, transparent: true, opacity: .34, depthWrite: false}), ghostLine = new THREE.LineBasicMaterial({color: 0xffffff, transparent: true, opacity: .8}), wireMat = new THREE.MeshBasicMaterial({color: 0xffffff, wireframe: true, transparent: true, opacity: .75});
-const SLOTS = [{x: 13.5, z: -8.5}, {x: 0, z: 2.2}, {x: -13.5, z: -8.5}];
-const SUBJ_TOP = {'國文': 0xf0b8a8, '自然': 0x9fdcc0, '社會': 0xf0d49a}, islands = [], cardTex = [];
+// island spots for demo and teacher lessons (the three demos of a school stage take the first three)
+const SLOTS = [{x: -5.2, z: 9.5}, {x: 5.2, z: 9.5}, {x: 0, z: 2.2}, {x: 13.5, z: -8.5}, {x: -13.5, z: -8.5}, {x: 15.5, z: 11}];
+const SUBJ_TOP = {'國文': 0xf0b8a8, '自然': 0x9fdcc0, '社會': 0xf0d49a, '數學': 0xb8cfe8, '英文': 0xf1c3d0}, islands = [], cardTex = [];
 function paintWater() {
   const pos = WATER.attributes.position, col = new Float32Array(pos.count * 3), deep = new THREE.Color(0x0f5fae), mid = new THREE.Color(0x1b8fd6), shallow = new THREE.Color(0x45cfd8), c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {const x = waterBase[i * 3], z = waterBase[i * 3 + 2]; let d = 99; for (const q of islands) d = Math.min(d, Math.hypot(q.d.x - x, q.d.z - z) - R0); const k = clamp01(d / 2.4), far = clamp01((Math.hypot(x, z - 2) - 18) / 26); c.copy(shallow).lerp(mid, Math.min(1, k * 1.6)).lerp(deep, far * .9 + clamp01((d - 3) / 9) * .35); col.set([c.r, c.g, c.b], i * 3);}
@@ -157,7 +160,7 @@ function makeIsland(d, lesson, plan) {
   const hit = new THREE.Mesh(G.cyl(R0 * 1.15, R0 * 1.15, 6, 12), new THREE.MeshBasicMaterial({visible: false})); hit.position.y = 2; hit.userData.id = d.id; root.add(hit);
   const flag = grp(real, -1.9, .3, 2.1); put(flag, G.cyl(.04, .04, 1.5, 5), 0xffffff, 0, .75, 0); put(flag, G.box(.6, .36, .04), 0x4fd38a, .32, 1.3, 0); flag.visible = false;
   const el = document.createElement('div'); el.className = 'mlabel'; labelsEl.appendChild(el); el.onclick = () => sailTo(isl);
-  const isl = {d, lesson, plan, root, ghost, real, anim, foam, hit, flag, el, k: 0, rising: null, alive: false, name: lesson && lesson.custom ? lesson.title + '島' : (lesson || plan).subject + '島'};
+  const isl = {d, lesson, plan, root, ghost, real, anim, foam, hit, flag, el, k: 0, rising: null, alive: false, name: lesson && lesson.custom && !lesson.demo ? lesson.title + '島' : (lesson || plan).subject + '島'};
   real.visible = false; islands.push(isl); return isl;
 }
 DEF.forEach(d => makeIsland(d, api.lessons().find(l => l.id === d.id), api.PLANNED.find(p => p.id === d.id)));
@@ -243,7 +246,7 @@ function sync(animate) {
     if (gen && !i.alive) {i.alive = true; if (animate && api.justGen.has(i.d.id)) {i.rising = -delay; delay += .9; i.k = 0;} else {i.k = 1; i.rising = null;}}
     if (!gen) {i.alive = false; i.k = 0; i.rising = null;}
     const done = st.done[i.d.id]; i.flag.visible = !!done;
-    i.el.innerHTML = gen ? `<b>${i.name}</b><span>${i.lesson.custom ? i.lesson.subject + '・' + i.lesson.lessonNo : i.lesson.title}${done ? `　${done.stars ? '★'.repeat(done.stars) + '☆'.repeat(3 - done.stars) : '✓ ' + done.score + '/' + done.total}` : ''}</span>` : `<b>${i.name}</b><span>尚未上傳教材</span>`; i.el.className = 'mlabel' + (gen ? ' alive' : '') + (done ? ' done' : '');
+    i.el.innerHTML = gen ? `<b>${i.name}</b><span>${i.lesson.custom && !i.lesson.demo ? i.lesson.subject + '・' + i.lesson.lessonNo : i.lesson.title}${done ? `　${done.stars ? '★'.repeat(done.stars) + '☆'.repeat(3 - done.stars) : '✓ ' + done.score + '/' + done.total}` : ''}</span>` : `<b>${i.name}</b><span>尚未上傳教材</span>`; i.el.className = 'mlabel' + (gen ? ' alive' : '') + (done ? ' done' : '');
   }
   api.justGen.clear(); $('mapCount').textContent = `已生成 ${n} 座島`; showDock(P.docked); return n;
 }

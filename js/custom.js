@@ -155,12 +155,17 @@ const svgUrl = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s
 function raster(svg) {
   const key = hash(svg); if (ART[key]) return Promise.resolve(true);
   const load = src => new Promise(res => {const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src;});
-  const m = svg.match(BASE_RE);
-  return Promise.all([m ? load(m[1]) : null, load(svgUrl(m ? svg.replace(m[0], '') : svg))]).then(([base, over]) => {
+  const m = svg.match(BASE_RE), over = m ? svg.replace(m[0], '') : svg;
+  // hand-made rendering (js/paper.js); the plain SVG is the fallback
+  if (typeof PaperArt !== 'undefined' && PaperArt.ok()) return (m ? load(m[1]) : Promise.resolve(null)).then(base => m && !base ? false : PaperArt.render(over, base).then(c => {ART[key] = c; return true;})).catch(() => plain());
+  return plain();
+  function plain() {return Promise.all([m ? load(m[1]) : null, load(svgUrl(over))]).then(([base, over]) => {
     if (!over || (m && !base)) return false;
     try {const c = document.createElement('canvas'); c.width = 960; c.height = 600; const x = c.getContext('2d'); if (base) x.drawImage(base, 0, 0, 960, 600); x.drawImage(over, 0, 0, 960, 600); x.getImageData(0, 0, 1, 1); ART[key] = c; return true;} catch (e) {return false;}
-  });
+  });}
 }
+/** The rendered illustration as an image URL (the hand-made version when it is ready). */
+const artUrl = svg => {const c = ART[hash(svg)]; try {return c ? c.toDataURL('image/png') : svgUrl(svg);} catch (e) {return svgUrl(svg);}};
 // ---- Gemini paints, Claude marks the parts -------------------------------------------------------------
 // The picture (no text in it) becomes the base <image> of a small SVG; the names Claude located are ordinary <text>
 // labels on top, so "drag the names back" and every other part of the app work the same as with a drawn SVG.
@@ -226,7 +231,7 @@ function pointOf(svg) {
   try {
     const doc = new DOMParser().parseFromString(svg, 'image/svg+xml'), NS = 'http://www.w3.org/2000/svg', labels = [];
     for (const t of [...doc.querySelectorAll('text')]) {
-      const name = (t.textContent || '').trim(), x = parseFloat(t.getAttribute('x')), y = parseFloat(t.getAttribute('y')); if (!name || name.length > 6 || isNaN(x) || isNaN(y) || labels.length >= 6 || labels.some(l => l.name === name)) continue;
+      if (t.getAttribute('data-w')) continue; const name = (t.textContent || '').trim(), x = parseFloat(t.getAttribute('x')), y = parseFloat(t.getAttribute('y')); if (!name || name.length > (/^[\x20-\x7e]+$/.test(name) ? 11 : 6) || isNaN(x) || isNaN(y) || labels.length >= 6 || labels.some(l => l.name === name)) continue;
       let par = t.parentNode, moved = false; while (par && par.nodeName !== 'svg') {if (par.getAttribute && par.getAttribute('transform')) moved = true; par = par.parentNode;} if (moved || t.getAttribute('transform')) continue;
       const fs = parseFloat(t.getAttribute('font-size')) || 18, w = name.length * fs, an = t.getAttribute('text-anchor'), cx = an === 'middle' ? x : an === 'end' ? x - w / 2 : x + w / 2, cy = y - fs * .36, g = doc.createElementNS(NS, 'g'), c = doc.createElementNS(NS, 'circle'), tx = doc.createElementNS(NS, 'text');
       c.setAttribute('cx', cx); c.setAttribute('cy', cy); c.setAttribute('r', 15); c.setAttribute('fill', '#fff3c9'); c.setAttribute('stroke', '#3b2f2a'); c.setAttribute('stroke-width', 3);
@@ -262,8 +267,8 @@ function build(spec) {
     return {title: p.title, point, play, art: hasArt ? {name: p.art.name, svg: p.art.svg} : null, layers: defs, text: segs, plain: p.plain || '', narration: p.narration, keyTerms: p.terms.map(t => t.w.slice(0, 6)), emojis: [...(sc.back || []), ...sc.mid, ...(sc.front || [])].join(' '),
       q: {tag: `第 ${pi + 1} 頁 · 讀完想一想`, stem: p.q.stem, opts: p.q.opts, ans: p.q.ans, ok: p.q.ok, hints: p.q.opts.map(() => p.q.hint), run, wait: 3}};
   });
-  const lesson = {id: spec.id, custom: true, paged: true, by: spec.by, subject: spec.subject, subjectEn: 'TEACHER', lessonNo: (spec.grade ? Curri.SHORT(spec.grade) + '・' + (spec.edition && spec.edition !== '不指定' ? spec.edition + '版・' : '') : '') + (spec.origin === 'topic' ? 'AI 自編' : '老師自編'), grade: spec.grade || '', edition: spec.edition || '', curri: spec.curri || null, title: spec.title, pageName: '第 1 頁', cover: base.cover, accent: base.accent, stage: base.stage, island: base.island,
-    source: spec.origin === 'topic' ? '老師只給主題，教材由 AI 對照 108 課綱的範圍自編' + (spec.curri && spec.curri.units.length ? '（' + spec.curri.units.slice(0, 4).map(u => u.grade + ' ' + u.unit).join('、') + '）' : '') + '，插圖由 AI 繪製，發布前經老師確認。' : spec.by === 'ai' ? '課文、提問與解釋由 AI 依老師上傳的教材整理，發布前經老師確認。' : '課文是老師上傳的原文；提問由規則自動產生（課文填空）。', material: spec.text, outline: pages.map(p => p.title), music: base.music, who: {'旁白': '#8a7d6a'},
+  const lesson = {id: spec.id, custom: true, paged: true, by: spec.by, subject: spec.subject, subjectEn: spec.demo ? ({'國文': 'CHINESE', '數學': 'MATH', '英文': 'ENGLISH', '自然': 'SCIENCE', '社會': 'SOCIAL'}[spec.subject] || 'DEMO') : 'TEACHER', lessonNo: (spec.grade ? Curri.SHORT(spec.grade) + '・' + (spec.edition && spec.edition !== '不指定' ? spec.edition + '版・' : '') : '') + (spec.demo ? '示範課' : spec.origin === 'topic' ? 'AI 自編' : '老師自編'), demo: !!spec.demo, school: spec.stage || '', grade: spec.grade || '', edition: spec.edition || '', curri: spec.curri || null, title: spec.title, pageName: '第 1 頁', cover: base.cover, accent: base.accent, stage: base.stage, island: base.island,
+    source: spec.source ? spec.source : spec.origin === 'topic' ? '老師只給主題，教材由 AI 對照 108 課綱的範圍自編' + (spec.curri && spec.curri.units.length ? '（' + spec.curri.units.slice(0, 4).map(u => u.grade + ' ' + u.unit).join('、') + '）' : '') + '，插圖由 AI 繪製，發布前經老師確認。' : spec.by === 'ai' ? '課文、提問與解釋由 AI 依老師上傳的教材整理，發布前經老師確認。' : '課文是老師上傳的原文；提問由規則自動產生（課文填空）。', material: spec.text, outline: pages.map(p => p.title), music: base.music, who: {'旁白': '#8a7d6a'},
     layers: pages[0].layers, pages, teaser: {scenes: {read: []}, beats: spec.intro.map((t, i) => ({scene: 'read', who: '旁白', text: t, cam: i % 2 ? 'push' : 'stage'})), hook: spec.hook},
     keyTerms: pages[0].keyTerms, text: pages[0].text, gloss, fx, goals: spec.goals,
     init(c) {}, tick(c, t) {const m = c.L.mid, f = c.L.front, b = c.L.back, g = c.L.ground; if (m) {m.holder.position.y = Math.abs(Math.sin(t * 1.8)) * .014; m.mesh.rotation.z = Math.sin(t * 1.2) * .02;} if (f) f.mesh.rotation.z = Math.sin(t * 1.6 + 1) * .03; if (b) b.holder.position.x = Math.sin(t * .4) * .015; if (g) g.holder.position.x = Math.sin(t * .9) * .02;},
@@ -271,6 +276,6 @@ function build(spec) {
     role: Role.norm(spec.role), quiz: pages.map(p => p.q), reveal: {title: spec.reveal.title, body: spec.reveal.body, quote: '', summary: spec.reveal.summary || []}, exam: spec.exam.map(q => ({tag: q.tag, q: q.q || q.stem, opts: q.opts, ans: q.ans, why: q.why})), open: spec.open, model: spec.model};
   if (!lesson.role) lesson.role = Role.fallback(lesson); return lesson;
 }
-const api = {artPainter, listUnits, fromRules, fromAI, fromTopic, drawArt, prepare, build, sentences, svgUrl, curriOf, cleanSvg, onArt: null};
+const api = {artUrl, artPainter, listUnits, fromRules, fromAI, fromTopic, drawArt, prepare, build, sentences, svgUrl, curriOf, cleanSvg, onArt: null};
 return api;
 })();
