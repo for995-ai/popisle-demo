@@ -53,10 +53,12 @@ const SCHEMA = `JSON 欄位：
    "narration": [1~2 句說故事的旁白，把這一頁的內容演出來，每句 36 字內],
    "art": {"name": 這一頁插圖的名稱(8字內), "desc": 給插畫家的說明：要畫什麼、主要形狀與相對位置、要標示哪 2~5 個名稱（名稱必須出現在這一頁的課文裡）, 70字內},
    "scene": {"sky": "day"|"night"|"sunset"|"sea"|"space"|"forest"|"indoor"|"palace", "ground": "grass"|"sand"|"water"|"floor"|"snow", "back": [1~2 個當遠景的 emoji], "mid": [2~3 個代表這一頁的 emoji（插圖畫不出來時的備用）], "front": [0~2 個當前景小物的 emoji]},
-   "q": {"stem": 這一頁的理解題, "opts": [4 個選項], "ans": 正解索引(0~3，請讓各題的正解位置不要都一樣), "ok": 答對的回饋(說明為什麼), "hint": 答錯的提示(引導回課文，不直接給答案)}}],
+   "q": {"stem": 這一頁的理解題, "opts": [4 個選項], "ans": 正解索引(0~3，請讓各題的正解位置不要都一樣), "ok": 答對的回饋(說明為什麼), "hint": 答錯的提示(引導回課文，不直接給答案)},
+   PLAYSCHEMA}],
  "exam": [3 題 {"tag": "字詞"|"因果"|"遷移", "q": 題目, "opts": [4 個選項], "ans": 索引, "why": 解析}]，第 3 題必須是生活情境的遷移題,
  "open": 一題開放式的啟發題, "model": 參考答案(70字內),
- "reveal": {"title": 揭曉標題(14字內), "body": 回答 hook 的說明(90字內), "summary": [3 條這一課的重點整理，每條 30 字內]}}`;
+ "reveal": {"title": 揭曉標題(14字內), "body": 回答 hook 的說明(90字內), "summary": [3 條這一課的重點整理，每條 30 字內]},
+ ROLESCHEMA}`.replace('PLAYSCHEMA', Play.SCHEMA).replace('ROLESCHEMA', Role.SCHEMA);
 const HEAD = `只輸出一個 JSON 物件，不要任何其他文字、不要 markdown 符號。全部使用臺灣的繁體中文與臺灣課本的用語，語氣適合國中學生。
 
 設計原則（依學習科學）：
@@ -89,13 +91,13 @@ function normalise(raw, fb) {
   const pages = arr(j.pages, 6).filter(p => p && p.text && okQ(p.q)).map(p => ({title: S(p.title).slice(0, 10), text: S(p.text), plain: S(p.plain), terms: arr(p.terms, 4).filter(t => t && t.w && S(p.text).includes(t.w)).map(t => ({w: S(t.w), d: S(t.d)})), narration: arr(p.narration, 2).map(S).filter(Boolean),
     art: p.art && p.art.desc ? {name: S(p.art.name || p.title).slice(0, 10), desc: S(p.art.desc).slice(0, 160), svg: ''} : null,
     scene: {sky: SKIES[(p.scene || {}).sky] ? p.scene.sky : 'day', ground: GROUNDS[(p.scene || {}).ground] ? p.scene.ground : 'grass', back: arr((p.scene || {}).back, 2).map(S), mid: arr((p.scene || {}).mid, 3).map(S), front: arr((p.scene || {}).front, 2).map(S)},
-    q: {stem: S(p.q.stem), opts: p.q.opts.map(S), ans: p.q.ans, ok: S(p.q.ok || '答對了！'), hint: S(p.q.hint || '回到這一頁的課文再找找線索。')}}));
+    q: {stem: S(p.q.stem), opts: p.q.opts.map(S), ans: p.q.ans, ok: S(p.q.ok || '答對了！'), hint: S(p.q.hint || '回到這一頁的課文再找找線索。')}, play: Play.norm(p.play)}));
   const exam = arr(j.exam, 4).filter(okQ).map(q => ({tag: S(q.tag || '理解'), q: S(q.q), opts: q.opts.map(S), ans: q.ans, why: S(q.why)}));
   if (pages.length < 2 || !exam.length) throw new Error('AI 的結果不完整');
   for (const p of pages) {if (!p.scene.mid.length) p.scene.mid = ['📖']; if (!p.narration.length) p.narration = [p.text.split(/[。！？]/)[0] + '。'];}
   return {by: 'ai', title: S(j.title || fb.title || '新的一課').slice(0, 12), subject: ['國文', '自然', '社會'].includes(j.subject) ? j.subject : fb.subject, text: fb.text || pages.map(p => p.text).join('\n'), goals: arr(j.goals, 3).map(S), intro: arr(j.intro, 3).map(S).filter(Boolean), hook: S(j.hook || '這一課想告訴我們什麼？'),
     predict: {q: S((j.predict || {}).q || '你猜答案是什麼？'), opts: arr((j.predict || {}).opts, 3).map(S), hit: S((j.predict || {}).hit || '')}, pages, exam, open: S(j.open || '這一課給你什麼啟發？'), model: S(j.model),
-    reveal: {title: S((j.reveal || {}).title || '答案揭曉'), body: S((j.reveal || {}).body), summary: arr((j.reveal || {}).summary, 4).map(S)}};
+    reveal: {title: S((j.reveal || {}).title || '答案揭曉'), body: S((j.reveal || {}).body), summary: arr((j.reveal || {}).summary, 4).map(S)}, role: Role.norm(j.role)};
 }
 const progress = cb => ({text: t}) => {if (cb && t) cb((t.match(/"narration"/g) || []).length);};
 async function fromAI(sample, text, title, images, onProgress, ctx) {
@@ -205,16 +207,18 @@ function build(spec) {
     const last = pi === spec.pages.length - 1, run = c => {Object.values(c.L).forEach((o, i) => c.after(i * .2, () => {o.glow = 1.2;})); c.emit('spark', {n: 36, box: [.1, 1.5, .1, .8, -.4, .5], v: [0, .12, 0], life: 2, size: .07, stagger: 2}); if (last) c.after(1, () => c.banner('讀完了！'));};
     const pt = hasArt ? pointOf(p.art.svg) : null; let point = null;
     if (pt) {let ans = pt.labels.findIndex(l => (p.terms || []).some(t => t.w === l.name)); if (ans < 0) ans = pt.labels.findIndex(l => p.text.includes(l.name)); if (ans < 0) ans = parseInt(hash(p.text), 36) % pt.labels.length; point = {labels: pt.labels, masked: pt.masked, ans, emoji: sc.mid};}
-    return {title: p.title, point, art: hasArt ? {name: p.art.name, svg: p.art.svg} : null, layers: defs, text: segs, plain: p.plain || '', narration: p.narration, keyTerms: p.terms.map(t => t.w.slice(0, 6)), emojis: [...(sc.back || []), ...sc.mid, ...(sc.front || [])].join(' '),
+    let play = Play.norm(p.play); if (play && play.type === 'label' && !point) play = null; if (!play) play = point ? {type: 'label'} : Play.fallback(p.text);
+    return {title: p.title, point, play, art: hasArt ? {name: p.art.name, svg: p.art.svg} : null, layers: defs, text: segs, plain: p.plain || '', narration: p.narration, keyTerms: p.terms.map(t => t.w.slice(0, 6)), emojis: [...(sc.back || []), ...sc.mid, ...(sc.front || [])].join(' '),
       q: {tag: `第 ${pi + 1} 頁 · 讀完想一想`, stem: p.q.stem, opts: p.q.opts, ans: p.q.ans, ok: p.q.ok, hints: p.q.opts.map(() => p.q.hint), run, wait: 3}};
   });
-  return {id: spec.id, custom: true, paged: true, by: spec.by, subject: spec.subject, subjectEn: 'TEACHER', lessonNo: (spec.grade ? Curri.SHORT(spec.grade) + '・' + (spec.edition && spec.edition !== '不指定' ? spec.edition + '版・' : '') : '') + (spec.origin === 'topic' ? 'AI 自編' : '老師自編'), grade: spec.grade || '', edition: spec.edition || '', curri: spec.curri || null, title: spec.title, pageName: '第 1 頁', cover: base.cover, accent: base.accent, stage: base.stage, island: base.island,
+  const lesson = {id: spec.id, custom: true, paged: true, by: spec.by, subject: spec.subject, subjectEn: 'TEACHER', lessonNo: (spec.grade ? Curri.SHORT(spec.grade) + '・' + (spec.edition && spec.edition !== '不指定' ? spec.edition + '版・' : '') : '') + (spec.origin === 'topic' ? 'AI 自編' : '老師自編'), grade: spec.grade || '', edition: spec.edition || '', curri: spec.curri || null, title: spec.title, pageName: '第 1 頁', cover: base.cover, accent: base.accent, stage: base.stage, island: base.island,
     source: spec.origin === 'topic' ? '老師只給主題，教材由 AI 對照 108 課綱的範圍自編' + (spec.curri && spec.curri.units.length ? '（' + spec.curri.units.slice(0, 4).map(u => u.grade + ' ' + u.unit).join('、') + '）' : '') + '，插圖由 AI 繪製，發布前經老師確認。' : spec.by === 'ai' ? '課文、提問與解釋由 AI 依老師上傳的教材整理，發布前經老師確認。' : '課文是老師上傳的原文；提問由規則自動產生（課文填空）。', material: spec.text, outline: pages.map(p => p.title), music: base.music, who: {'旁白': '#8a7d6a'},
     layers: pages[0].layers, pages, teaser: {scenes: {read: []}, beats: spec.intro.map((t, i) => ({scene: 'read', who: '旁白', text: t, cam: i % 2 ? 'push' : 'stage'})), hook: spec.hook},
     keyTerms: pages[0].keyTerms, text: pages[0].text, gloss, fx, goals: spec.goals,
     init(c) {}, tick(c, t) {const m = c.L.mid, f = c.L.front, b = c.L.back, g = c.L.ground; if (m) {m.holder.position.y = Math.abs(Math.sin(t * 1.8)) * .014; m.mesh.rotation.z = Math.sin(t * 1.2) * .02;} if (f) f.mesh.rotation.z = Math.sin(t * 1.6 + 1) * .03; if (b) b.holder.position.x = Math.sin(t * .4) * .015; if (g) g.holder.position.x = Math.sin(t * .9) * .02;},
     predict: {q: spec.predict.q, opts: spec.predict.opts, hit: spec.predict.hit || pages[0].keyTerms[0] || spec.title, hitMsg: '✓ 你的猜測和課文的方向一致！', missMsg: '和你想的不太一樣？比較一下你的猜測和課文的說法。'},
-    quiz: pages.map(p => p.q), reveal: {title: spec.reveal.title, body: spec.reveal.body, quote: '', summary: spec.reveal.summary || []}, exam: spec.exam.map(q => ({tag: q.tag, q: q.q || q.stem, opts: q.opts, ans: q.ans, why: q.why})), open: spec.open, model: spec.model};
+    role: Role.norm(spec.role), quiz: pages.map(p => p.q), reveal: {title: spec.reveal.title, body: spec.reveal.body, quote: '', summary: spec.reveal.summary || []}, exam: spec.exam.map(q => ({tag: q.tag, q: q.q || q.stem, opts: q.opts, ans: q.ans, why: q.why})), open: spec.open, model: spec.model};
+  if (!lesson.role) lesson.role = Role.fallback(lesson); return lesson;
 }
 const api = {artPainter, listUnits, fromRules, fromAI, fromTopic, drawArt, prepare, build, sentences, svgUrl, curriOf, cleanSvg, onArt: null};
 return api;

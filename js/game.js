@@ -21,7 +21,7 @@ const SKILL = {'字詞': '字詞理解', '因果': '因果推理', '遷移': '�
 function concepts(L) {
   const out = [];
   if (L.paged) L.pages.forEach((p, i) => out.push({key: 'p' + i, name: p.title}));
-  else (L.quiz || []).forEach((q, i) => out.push({key: 'q' + i, name: String(q.tag || '提問 ' + (i + 1)).replace(/^Q\d+\s*·\s*/, '')}));
+  else {(L.quiz || []).forEach((q, i) => out.push({key: 'q' + i, name: String(q.tag || '提問 ' + (i + 1)).replace(/^Q\d+\s*·\s*/, '')})); (L.play || []).forEach((m, j) => out.push({key: 'm' + j, name: m.skill || (typeof Play !== 'undefined' ? Play.NAMES[m.type] : '動手操作')}));}
   [...new Set((L.exam || []).map(q => q.tag))].forEach(t => out.push({key: 'x:' + t, name: SKILL[t] || t}));
   return out;
 }

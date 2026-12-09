@@ -156,6 +156,7 @@
   /* reading: keep the pop-up page clear — replay button top-right, drag hint under the title, narration low and narrow */
   .app.reading #readControls { top: 62px; right: 18px; left: auto; bottom: auto; transform: none; } .app.reading #readControls button { padding: 6px 12px; font-size: 13px; }
   .app.reading .hint { left: 30px; top: 84px; bottom: auto; transform: none; font-size: 12px; opacity: .8; }
+  .app.reading .counter { top: 112px; }
   .app.reading .sub { bottom: 14px; width: min(560px, 86%); padding: 10px 16px; } .app.reading .sub .line { font-size: 15.5px; }
   #pageArt { display: none; } #pageArt.big { display: flex; position: fixed; inset: 5vh 5vw; z-index: 90; margin: 0; cursor: zoom-out; flex-direction: column; justify-content: center; background: #efe3c8; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 0 0 100vmax rgba(8, 12, 22, .8); } #pageArt.big img { max-height: 80vh; max-width: 100%; object-fit: contain; margin: 0 auto; } #pageArt figcaption { font-size: 13px; color: #6a5a45; padding-top: 6px; }
   #btnTurn { display: none; }
@@ -307,6 +308,78 @@
     .maphead { padding: 8px 12px; } .maphead .t { font-size: 16px; } .mapnote { display: none; } .mapact { top: 194px; right: 10px; } .maphead { left: 10px; right: 10px; max-width: none; } .maphead select { font-size: 14px; } .mapact button { padding: 6px 10px; font-size: 12px; }
     .dock { flex-direction: column; align-items: stretch; gap: 10px; bottom: 12px; } .mlabel b { font-size: 13px; } .mlabel span { font-size: 11px; }
   }
+
+  /* ---- 立體書機關 (hands-on mechanics, js/play.js) */
+  .leafpage.playing .bookq { max-height: 80%; }
+  .pl { margin-top: 6px; color: #2a2018; } .pl-hint { font-size: 12.5px; color: #8a7a60; line-height: 1.6; margin: 2px 0 8px; } .pl-hint b { color: #a0661c; }
+  .pl-msg { font-size: 13px; color: #8a4a1e; margin-top: 6px; line-height: 1.6; } .pl-msg:empty { display: none; }
+  .pl-order { display: flex; flex-direction: column; gap: 6px; }
+  .pl-strip { display: flex; align-items: center; gap: 10px; background: #fffdf7; border: 1.5px solid #d9c7a0; border-radius: 10px; padding: 8px 10px; font-size: 14.5px; line-height: 1.5; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 2px 0 #e7d9b8; transition: transform .15s, background .2s, border-color .2s; }
+  .pl-strip i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #efe3c8; color: #6a4a1c; font: 700 12px/22px "IBM Plex Mono", monospace; text-align: center; font-style: normal; }
+  .pl-strip span { flex: 1; } .pl-strip b { color: #b9a47a; font-size: 18px; }
+  .pl-strip.drag { transition: none; z-index: 2; position: relative; cursor: grabbing; box-shadow: 0 10px 22px rgba(80, 50, 10, .25); background: #fff6dc; border-color: #d19a2a; }
+  .pl-strip.sel { border-color: #d19a2a; background: #fff3d1; } .pl-strip.right { background: #dcf3e6; border-color: #3a9d6e; } .pl-strip.right i { background: #3a9d6e; color: #fff; }
+  .pl-strip.wrong { background: #f9e0da; border-color: #c9523f; animation: bqshake .3s; }
+  .pl-view { display: flex; align-items: center; gap: 12px; background: #fffdf7; border: 1.5px dashed #d9c7a0; border-radius: 12px; padding: 10px 12px; min-height: 74px; }
+  .pl-emo { font-size: 40px; flex: none; } .pl-emo.pop { animation: plpop .35s ease-out; } @keyframes plpop { from { transform: scale(.5) rotate(-12deg); } }
+  .pl-txt { font-size: 14.5px; line-height: 1.6; font-weight: 600; }
+  .pl-pull { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; font-size: 12.5px; color: #6a4a1c; font-weight: 700; } .pl-pull > span { flex: none; }
+  .pl-rail { position: relative; flex: 1; height: 34px; }
+  .pl-rail input { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 34px; margin: 0; background: transparent; cursor: pointer; z-index: 1; }
+  .pl-rail::before { content: ""; position: absolute; left: 0; right: 0; top: 13px; height: 8px; border-radius: 4px; background: repeating-linear-gradient(90deg, #d9c7a0 0 6px, #e9dcbc 6px 12px); box-shadow: inset 0 1px 2px rgba(0,0,0,.2); }
+  .pl-rail input::-webkit-slider-thumb { -webkit-appearance: none; width: 46px; height: 32px; border-radius: 8px 8px 14px 14px; background: linear-gradient(#e0644f, #b8342a); border: 2px solid #7a2a22; box-shadow: 0 3px 0 #7a2a22, 0 6px 10px rgba(0,0,0,.25); }
+  .pl-rail input::-moz-range-thumb { width: 42px; height: 28px; border-radius: 8px 8px 14px 14px; background: linear-gradient(#e0644f, #b8342a); border: 2px solid #7a2a22; }
+  .pl-ticks { position: absolute; left: 20px; right: 20px; top: 28px; display: flex; justify-content: space-between; pointer-events: none; } .pl-ticks i { width: 8px; height: 8px; border-radius: 50%; background: #dccfb2; } .pl-ticks i.on { background: #3a9d6e; }
+  .pl-left { margin-top: 8px; } .pl-qs { font-weight: 700; font-size: 15px; margin: 8px 0 2px; }
+  .pl-flaps { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .pl-flap { perspective: 700px; min-height: 128px; } .pl-flap .in { position: relative; height: 100%; min-height: 128px; transition: transform .6s cubic-bezier(.3, 1.3, .5, 1); transform-style: preserve-3d; }
+  .pl-flap.open .in { transform: rotateX(-180deg); }
+  .pl-flap .fr, .pl-flap .bk { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 12px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; }
+  .pl-flap .fr { background: linear-gradient(#fff6dc, #f4e4bc); border: 1.5px solid #d19a2a; box-shadow: 0 3px 0 #d9b56a; }
+  .pl-flap .fr p, .pl-flap .bk p { margin: 0; font-size: 14px; line-height: 1.55; font-weight: 600; }
+  .pl-flap .ch { display: flex; gap: 6px; margin-top: 8px; } .bookq .pl-flap .ch button { flex: 1; padding: 6px 6px; font-size: 13px; background: #fffdf7; color: #4a3a22; border: 1.5px solid #cdbb95; border-radius: 9px; white-space: normal; }
+  .bookq .pl-flap .ch button:hover { border-color: #d19a2a; background: #fff3d1; }
+  .pl-flap .bk { transform: rotateX(180deg); background: #fffdf7; border: 1.5px solid #3a9d6e; } .pl-flap.wrong .bk { border-color: #c9523f; } .pl-flap .bk b { font-size: 13px; color: #1f6a47; } .pl-flap.wrong .bk b { color: #a0331f; } .pl-flap .bk p { font-weight: 500; font-size: 13.5px; }
+  .pl-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bookq button.pl-chip { padding: 8px 16px; font-size: 15px; font-weight: 700; background: #fff3d1; color: #6a4a1c; border: 2px solid #d19a2a; border-radius: 10px; cursor: grab; touch-action: none; user-select: none; box-shadow: 0 3px 0 #d9b56a; }
+  .bookq button.pl-chip.sel { background: #d19a2a; color: #fff; } .bookq button.pl-chip.lift { opacity: .4; } .bookq button.pl-chip.done { background: #dcf3e6; border-color: #3a9d6e; color: #1f6a47; box-shadow: none; opacity: .7; text-decoration: line-through; }
+  .bookq button.pl-chip.shake { animation: bqshake .3s; border-color: #c9523f; }
+  .pl-ghost { position: fixed; z-index: 99; pointer-events: none; transform: translate(-50%, -120%); padding: 8px 16px; font-size: 15px; font-weight: 700; background: #d19a2a; color: #fff; border-radius: 10px; box-shadow: 0 8px 20px rgba(0,0,0,.35); }
+  .pl-ghost::after { content: ""; position: absolute; left: 50%; bottom: -16px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #fff3c9; border: 2px solid #3b2f2a; }
+  .stage.point canvas { cursor: crosshair; }
+  /* ---- 角色對話任務 (js/role.js) */
+  .tools button.rolebtn { background: #3b2a5a; border-color: #8f6fd0; color: #fff; } .tools button.rolebtn.done { background: #2f5a45; border-color: #6fd3a0; }
+  button.rolerev { width: 100%; margin: 4px 0 10px; background: rgba(143, 111, 208, .18); border-color: #8f6fd0; }
+  #roleOv .rl-box, #roleOv .rl-box * { box-sizing: border-box; }
+  #roleOv .rl-box { width: min(860px, 94vw); height: min(600px, 86vh); display: grid; grid-template-columns: 230px 1fr; background: #f6ecd6; color: #2a2018; border-radius: 18px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.5); border: 3px solid #d9c7a0; }
+  .rl-side { background: linear-gradient(#3b2a5a, #1d2a52); color: #fff; display: flex; flex-direction: column; align-items: center; padding: 18px 14px; gap: 10px; }
+  .rl-por { width: 150px; height: 230px; display: flex; align-items: flex-end; justify-content: center; background: radial-gradient(circle at 50% 75%, rgba(255, 220, 150, .35), transparent 65%); }
+  .rl-por .rl-fig { height: 100%; width: auto; filter: drop-shadow(0 6px 8px rgba(0,0,0,.4)); transform-origin: 50% 100%; }
+  .rl-por .rl-emo { font-size: 96px; line-height: 1; width: 150px; height: 150px; margin-bottom: 30px; border-radius: 50%; background: #f6ecd6; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 6px #d9c7a0, 0 10px 20px rgba(0,0,0,.35); transform-origin: 50% 100%; }
+  .rl-por.talk > * { animation: rltalk .5s ease-in-out infinite alternate; } @keyframes rltalk { from { transform: translateY(0) rotate(-1.5deg); } to { transform: translateY(-6px) rotate(1.5deg); } }
+  .rl-name { font-family: "Noto Serif TC", serif; font-size: 22px; font-weight: 900; color: var(--gold); }
+  .rl-mis { width: 100%; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); border-radius: 12px; padding: 10px; font-size: 13px; line-height: 1.5; text-align: center; } .rl-mis .k { font-size: 10.5px; color: var(--mute); }
+  .rl-keys { display: flex; justify-content: center; gap: 8px; margin: 8px 0 4px; font-size: 24px; font-style: normal; } .rl-keys i { font-style: normal; opacity: .5; } .rl-keys i.on { opacity: 1; animation: plpop .4s; }
+  .rl-cnt { font-weight: 700; color: var(--gold); }
+  .rl-main { display: flex; flex-direction: column; min-height: 0; padding: 12px 16px 14px; }
+  .rl-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: #8a7a60; } .rl-head .grow { flex: 1; }
+  #roleOv button.rl-spd, #roleOv button.rl-x { padding: 5px 12px; font-size: 13px; background: #efe3c8; color: #4a3a22; border-color: #cdbb95; }
+  .rl-log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 2px; }
+  .rl-b { max-width: 82%; padding: 9px 13px; border-radius: 14px; font-size: 15.5px; line-height: 1.65; white-space: pre-wrap; }
+  .rl-b.bot { align-self: flex-start; background: #fffdf7; border: 1.5px solid #d9c7a0; border-bottom-left-radius: 4px; font-family: "Noto Serif TC", serif; cursor: pointer; } .rl-b.bot.typing::after { content: "▍"; color: #d19a2a; animation: rlblink .7s steps(2) infinite; } @keyframes rlblink { 50% { opacity: 0; } }
+  .rl-b.wait { color: #b9a47a; } .rl-b.me { align-self: flex-end; background: #3b2a5a; color: #fff; border-bottom-right-radius: 4px; }
+  .rl-secret { align-self: center; max-width: 92%; background: #fff3d1; border: 2px dashed #d19a2a; color: #6a4a1c; border-radius: 12px; padding: 8px 12px; font-size: 13.5px; line-height: 1.6; animation: plpop .4s; }
+  .rl-done { align-self: center; background: #2f8a5e; color: #fff; border-radius: 999px; padding: 8px 18px; font-weight: 700; animation: plpop .5s; }
+  .rl-sug { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; } #roleOv .rl-sug button.sug { padding: 5px 12px; font-size: 13px; background: #fff; color: #3b2a5a; border: 1.5px solid #8f6fd0; }
+  .rl-row { display: flex; gap: 8px; } .rl-row input { flex: 1; min-width: 0; padding: 10px 14px; border-radius: 999px; border: 1.5px solid #cdbb95; background: #fff; font: inherit; font-size: 15px; color: #2a2018; }
+  @media (max-width: 700px) {
+    #roleOv { padding: 8px; } #roleOv .rl-box { width: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 94vh; }
+    .rl-side { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 10px; row-gap: 4px; padding: 8px 12px; align-items: center; justify-items: start; }
+    .rl-por { grid-row: 1 / span 2; width: 56px; height: 84px; } .rl-por .rl-emo { width: 56px; height: 56px; font-size: 34px; margin-bottom: 8px; box-shadow: 0 0 0 3px #d9c7a0; }
+    .rl-name { font-size: 17px; } .rl-mis { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 4px 8px; font-size: 12px; text-align: left; } .rl-mis .k { display: none; } .rl-keys { font-size: 15px; margin: 0; gap: 4px; }
+    .rl-main { padding: 8px 10px 10px; }
+    .rl-b { font-size: 15px; max-width: 90%; } .pl-flaps { grid-template-columns: 1fr; } .pl-flap, .pl-flap .in { min-height: 112px; }
+  }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
 </style>
 </head>
@@ -320,6 +393,7 @@
   <button id="navBook">收集冊</button>
   <button id="navDash">老師後台</button>
   <button id="navVoice" style="display:none" title="切換配音來源">語音：內建</button>
+  <button id="navSpeed" class="spdbtn" title="說話速度：點一下切換放慢或加快">🗣️ 1×</button>
   <button id="navSound" title="聲音">🔊</button>
   <button id="navReset" title="清除示範進度">重置</button>
 </div>
@@ -408,6 +482,7 @@
     </div>
     <div class="card" id="reveal">
       <div class="n mono">④ 揭曉</div><h3 id="revT"></h3><div class="mine" id="mine"></div><div class="lead" id="revB"></div><div class="goalbox" id="revSumBox" style="display:none"><div class="mono gk">重點整理</div><ul id="revSum"></ul></div><div class="quote" id="revQ"></div>
+      <button class="rolerev" id="btnRoleRev">🎭 角色任務</button>
       <div style="display:flex;gap:8px"><button id="btnRevealClose" style="flex:1">再看看這一頁</button><button class="primary" id="btnToExam" style="flex:1">前往測驗 →</button></div>
     </div>
     <div class="card" id="doneCard">
@@ -416,7 +491,7 @@
       <div id="dMastery"></div><div class="lead" id="doneB"></div>
       <div style="display:flex;gap:8px"><button id="btnStay" style="flex:1">留在這一頁</button><button class="primary" id="btnBackMap" style="flex:1">回到學習海圖 →</button></div>
     </div>
-    <div class="controls" id="teaserControls"><button id="btnPlay">⏸ 暫停</button><button id="btnTeaserReplay">⟲ 重看</button><button id="btnSkip" class="primary">跳過預告 ⏭</button></div>
+    <div class="controls" id="teaserControls"><button id="btnPlay">⏸ 暫停</button><button class="spdbtn" id="btnSpeedT" title="對話速度：放慢或加快">🗣️ 1×</button><button id="btnTeaserReplay">⟲ 重看</button><button id="btnSkip" class="primary">跳過預告 ⏭</button></div>
     <div class="controls" id="readControls" style="display:none"><button id="btnReplay">⟲ 重播翻頁</button><button id="btnTurn" class="primary">← 回到上一頁</button></div>
     <div class="prog" id="prog"></div>
   </div>
@@ -424,7 +499,7 @@
     <div class="tabs"><span class="pgno mono" id="leafNo"></span><button class="on" data-tab="text">課文</button><button data-tab="quiz">紀錄</button><button data-tab="ai">素材</button></div>
     <div class="pane on" id="pane-text">
       <div class="goalbox mini" id="goalBox"><div class="mono gk">學習目標</div><ul id="goals"></ul></div>
-      <div class="tools"><button class="readbtn sprbtn" id="btnSprite">🧚 問書精靈</button><button class="readbtn" id="btnRead">🔈 朗讀課文</button><button class="readbtn" id="btnPlain">顯示白話翻譯</button><button class="readbtn" id="btnArt" style="display:none">🔍 放大插圖</button><span class="grow"></span><button class="readbtn" id="fontDown" title="字小一點">A−</button><button class="readbtn" id="fontUp" title="字大一點">A＋</button></div>
+      <div class="tools"><button class="readbtn rolebtn" id="btnRole" style="display:none">🎭 和角色聊天</button><button class="readbtn sprbtn" id="btnSprite">🧚 問書精靈</button><button class="readbtn" id="btnRead">🔈 朗讀課文</button><button class="readbtn" id="btnPlain">顯示白話翻譯</button><button class="readbtn" id="btnArt" style="display:none">🔍 放大插圖</button><span class="grow"></span><button class="readbtn" id="fontDown" title="字小一點">A−</button><button class="readbtn" id="fontUp" title="字大一點">A＋</button></div>
       <div class="textwrap" id="textWrap">
         <div class="classic" id="classic"></div>
         <div class="plain" id="plain" style="display:none"></div>
@@ -452,6 +527,8 @@
 <script src="js/ai.js"></script>
 <script src="js/curriculum.js"></script>
 <script src="js/units.js"></script>
+<script src="js/play.js"></script>
+<script src="js/role.js"></script>
 <script src="js/demo_organs.js"></script>
 <script src="js/custom.js"></script>
 <script src="js/map3d.js"></script>

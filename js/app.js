@@ -16,6 +16,10 @@ if (!ST.shelf || !Curri.GNAME[ST.shelf.grade]) ST.shelf = {grade: '七上', edit
 // which islands this bookshelf shows: sample lessons always; teacher lessons of the chosen grade (and edition, when one is chosen)
 const onShelf = l => !l.custom || !l.grade || (l.grade === ST.shelf.grade && (ST.shelf.edition === '不指定' || !l.edition || l.edition === '不指定' || l.edition === ST.shelf.edition));
 const save = () => {try {localStorage.setItem('popisle-demo', JSON.stringify(ST));} catch (e) {}};
+// voice and dialogue speed (0.75× – 1.5×): recorded clips, Claude voice, the device voice, typed dialogue and the pauses of the preview
+const SPEEDS = [.75, 1, 1.25, 1.5], SPD = () => SPEEDS.includes(ST.speed) ? ST.speed : 1;
+const speedLabel = () => `${SPD() < 1 ? '🐢' : SPD() > 1 ? '🐇' : '🗣️'} ${SPD()}×`;
+function cycleSpeed() {ST.speed = SPEEDS[(SPEEDS.indexOf(SPD()) + 1) % SPEEDS.length]; save(); AU.rate(SPD()); document.querySelectorAll('.spdbtn').forEach(b => b.textContent = speedLabel()); try {Game.toast(`說話速度 ${SPD()}×${SPD() < 1 ? '（放慢）' : SPD() > 1 ? '（加快）' : '（正常）'}`);} catch (e) {}}
 const justGen = new Set();
 ST.custom = (ST.custom || []).filter(spec => {try {CUSTOM.push(Custom.build(spec)); return true;} catch (e) {delete ST.gen[spec.id]; return false;}});
 Custom.onArt = () => {if (typeof artCache !== 'undefined') for (const k in artCache) if (k.includes(':art')) delete artCache[k]; try {map3d.refreshCards();} catch (e) {}};
@@ -74,22 +78,23 @@ const AU = (() => {
       return new Promise(res => {
         const me = {res, el: null, synth: false, to: null};
         const done = () => {if (cur !== me) return; cur = null; ducked = false; setMusic(); res();};
-        const byTimer = () => {me.to = setTimeout(done, Math.max(1500, (VOICE[key] || text.length * .24) * 1000));};
-        const bySynth = () => {try {if (!on) return byTimer(); const u = new SpeechSynthesisUtterance(text.replace(/[「」]/g, '')); u.lang = 'zh-TW'; u.rate = .95; u.onend = done; u.onerror = () => byTimer(); me.synth = true; speechSynthesis.speak(u); me.to = setTimeout(done, Math.max(2500, text.length * 350));} catch (e) {byTimer();}};
+        const byTimer = () => {me.to = setTimeout(done, Math.max(1200, (VOICE[key] || text.length * .24) * 1000 / SPD()));};
+        const bySynth = () => {try {if (!on) return byTimer(); const u = new SpeechSynthesisUtterance(text.replace(/[「」]/g, '')); u.lang = 'zh-TW'; u.rate = .95 * SPD(); u.onend = done; u.onerror = () => byTimer(); me.synth = true; speechSynthesis.speak(u); me.to = setTimeout(done, Math.max(2500, text.length * 350 / SPD()));} catch (e) {byTimer();}};
         cur = me; ducked = true; setMusic();
-        var tryNext; if (opts && opts.tts && on) {me.tts = opts.tts; me.to = setTimeout(done, 40000); opts.tts.speak(text.replace(/[「」]/g, ''), {voice: opts.voice || 'buttery'}).then(done).catch(() => {if (cur !== me) return; me.tts = null; clearTimeout(me.to); opts.noFile ? bySynth() : tryNext();}); return;}
+        var tryNext; if (opts && opts.tts && on) {me.tts = opts.tts; me.to = setTimeout(done, 40000); opts.tts.speak(text.replace(/[「」]/g, ''), {voice: opts.voice || 'buttery', rate: Math.max(.7, Math.min(1.5, SPD()))}).then(done).catch(() => {if (cur !== me) return; me.tts = null; clearTimeout(me.to); opts.noFile ? bySynth() : tryNext();}); return;}
         if (opts && opts.noFile) return bySynth();
         const exts = ['mp3', 'm4a', 'wav']; let ei = 0;
         tryNext = () => {
           if (cur !== me) return; if (ei >= exts.length) {me.el = null; return bySynth();}
-          try {const el = new Audio('audio/' + key + '.' + exts[ei++]); me.el = el; el.muted = !on; el.onended = done; el.onerror = tryNext; const p = el.play(); if (p && p.catch) p.catch(e => {if (cur === me && me.el === el && e && e.name === 'NotAllowedError') {me.el = null; bySynth();}});} catch (e) {bySynth();}
+          try {const el = new Audio('audio/' + key + '.' + exts[ei++]); me.el = el; el.playbackRate = SPD(); el.muted = !on; el.onended = done; el.onerror = tryNext; const p = el.play(); if (p && p.catch) p.catch(e => {if (cur === me && me.el === el && e && e.name === 'NotAllowedError') {me.el = null; bySynth();}});} catch (e) {bySynth();}
         };
         tryNext();
       });
     },
     stopVoice() {if (!cur) return; const c = cur; cur = null; if (c.el) {c.el.onended = c.el.onerror = null; c.el.pause();} if (c.to) clearTimeout(c.to); if (c.synth) try {speechSynthesis.cancel();} catch (e) {} if (c.tts) try {c.tts.stop();} catch (e) {} ducked = false; setMusic();},
     pauseVoice(p) {if (!cur) return; if (cur.tts) {try {p ? cur.tts.pause() : cur.tts.resume();} catch (e) {}} else if (cur.el) {if (p) cur.el.pause(); else {const q = cur.el.play(); if (q && q.catch) q.catch(() => {});}} else if (cur.synth) try {p ? speechSynthesis.pause() : speechSynthesis.resume();} catch (e) {}},
-    read(key, onEnd) {if (readEl) {readEl.pause(); readEl = null; return false;} try {readEl = new Audio('audio/' + key + '.mp3'); readEl.muted = !on; readEl.onended = readEl.onerror = () => {readEl = null; onEnd();}; const p = readEl.play(); if (p && p.catch) p.catch(() => {readEl = null; onEnd();}); ducked = true; setMusic(); return true;} catch (e) {return false;}},
+    read(key, onEnd) {if (readEl) {readEl.pause(); readEl = null; return false;} try {readEl = new Audio('audio/' + key + '.mp3'); readEl.playbackRate = SPD(); readEl.muted = !on; readEl.onended = readEl.onerror = () => {readEl = null; onEnd();}; const p = readEl.play(); if (p && p.catch) p.catch(() => {readEl = null; onEnd();}); ducked = true; setMusic(); return true;} catch (e) {return false;}},
+    rate(r) {if (cur && cur.el) cur.el.playbackRate = r; if (readEl) readEl.playbackRate = r; if (cur && cur.tts && cur.tts.setRate) try {cur.tts.setRate(Math.max(.7, Math.min(1.5, r)));} catch (e) {}},
     readStop() {if (readEl) {readEl.pause(); readEl = null;} ducked = !!cur; setMusic();},
     sfx: {
       page() {noise(.6, 3000, 600, .22);},
@@ -314,7 +319,7 @@ addEventListener('resize', resize);
 let drag = null;
 canvas.addEventListener('pointerdown', e => {if (S.mode !== 'read') return; drag = {x: e.clientX, y: e.clientY, yaw: S.user.yaw, pitch: S.user.pitch}; try {canvas.setPointerCapture(e.pointerId);} catch (err) {}});
 canvas.addEventListener('pointermove', e => {if (!drag) return; S.user.yaw = Math.max(-.7, Math.min(.7, drag.yaw - (e.clientX - drag.x) * .005)); S.user.pitch = Math.max(.25, Math.min(1.1, drag.pitch + (e.clientY - drag.y) * .004));});
-canvas.addEventListener('pointerup', e => {const d = drag; drag = null; if (d && R && R.masked && BQ.isOpen && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) pickMarker(e);});
+canvas.addEventListener('pointerup', e => {const d = drag; drag = null; if (d && R && R.playCtl && R.playCtl.tapAt && BQ.isOpen && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 7) R.playCtl.tapAt(e.clientX, e.clientY);});
 if (window.ResizeObserver) new ResizeObserver(() => resize()).observe(stageEl);
 const appEl = document.querySelector('#scrLesson .app');
 function setReading(on) {appEl.classList.toggle('reading', on); bookHalf(on); $('leafPage').classList.remove('exam'); if (on) {const lp = $('leafPage'); lp.style.animation = 'none'; void lp.offsetWidth; lp.style.animation = '';} resize();}
@@ -354,18 +359,60 @@ function swapLayerTex(o, canvasEl) {
   const tex = new THREE.CanvasTexture(canvasEl); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; const m = o.mesh.material; if (m.map && m.map !== R.original[o.def.id]) m.map.dispose();
   m.map = tex; if (m.emissiveMap) m.emissiveMap = tex; m.needsUpdate = true; o.tex = tex; if (o.mesh.customDepthMaterial) {o.mesh.customDepthMaterial.map = tex; o.mesh.customDepthMaterial.needsUpdate = true;}
 }
-function maskArt(on) {
-  const pg = R && R.lesson.paged && R.lesson.pages[R.page], o = R && R.L.mid; if (!pg || !pg.point || !o || !o.def.art) return; R.masked = on; stageEl.classList.toggle('point', on);
-  swapLayerTex(o, layerCanvas(R.lesson, on ? {...o.def, draw: Custom.artPainter(pg.point.masked, pg.point.emoji), cacheKey: o.def.cacheKey + ':mask'} : o.def)); if (on) o.glow = 1;
-}
 // where a point of the illustration (in its 480 x 300 drawing units) sits on the layer, as texture coordinates
 function artUV(o, x, y) {const cw = o.tex.image.width, ch = o.tex.image.height, k = Math.min((cw - 40) / 960, (ch - 30) / 600), ox = (cw - 960 * k) / 2, oy = ch - 600 * k - 8; return [(ox + x / 480 * 960 * k) / cw, 1 - (oy + y / 300 * 600 * k) / ch];}
 const ray = new THREE.Raycaster();
-function pickMarker(e) {
-  const pg = R.lesson.pages[R.page], o = R.L.mid, r = canvas.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-  const hit = ray.intersectObject(o.mesh, false)[0]; if (!hit || !hit.uv) return; let best = -1, bd = .085;
-  pg.point.labels.forEach((l, i) => {const [u, v] = artUV(o, l.cx, l.cy), d = Math.hypot((u - hit.uv.x) * (o.def.w / o.def.h), v - hit.uv.y); if (d < bd) {bd = d; best = i;}});
-  if (best >= 0) BQ.key(best);
+// which label of the illustration sits under a screen point: index, -1 (on the picture but not on a label) or null (not on the picture)
+function labelAt(x, y) {
+  const pg = R.lesson.pages[R.page], o = R.L.mid, r = canvas.getBoundingClientRect(); if (!pg.point || !o || x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+  ray.setFromCamera(new THREE.Vector2((x - r.left) / r.width * 2 - 1, -((y - r.top) / r.height) * 2 + 1), camera);
+  const hit = ray.intersectObject(o.mesh, false)[0]; if (!hit || !hit.uv) return null; let best = -1, bd = .1;
+  pg.point.labels.forEach((l, i) => {if (R.placed && R.placed.has(l.name)) return; const [u, v] = artUV(o, l.cx, l.cy), d = Math.hypot((u - hit.uv.x) * (o.def.w / o.def.h), v - hit.uv.y); if (d < bd) {bd = d; best = i;}});
+  return best;
+}
+// "drag the names back": the illustration shows lettered markers; every name put in place is painted back on the pop-up
+function paintLabels() {
+  const pg = R.lesson.pages[R.page], o = R.L.mid, pt = pg.point; if (!pt || !o) return; const base = Custom.artPainter(pt.masked, pt.emoji), placed = pt.labels.filter(l => R.placed.has(l.name));
+  const draw = (c, w, h) => {
+    base(c, w, h); const k = Math.min((w - 40) / 960, (h - 30) / 600), ox = (w - 960 * k) / 2, oy = h - 600 * k - 8, u = 2 * k;
+    for (const l of placed) {const fs = 19 * u, x = ox + l.cx * u, y = oy + l.cy * u; c.font = `700 ${fs}px "Noto Sans TC", sans-serif`; const tw = c.measureText(l.name).width + 16 * u, th = fs + 10 * u;
+      c.fillStyle = '#dcf3e6'; c.strokeStyle = '#2f8a5e'; c.lineWidth = 3 * u; c.beginPath(); c.roundRect(x - tw / 2, y - th / 2, tw, th, 8 * u); c.fill(); c.stroke(); c.fillStyle = '#1f5a3e'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(l.name, x, y + 1);}
+  };
+  swapLayerTex(o, layerCanvas(R.lesson, {...o.def, draw, cacheKey: o.def.cacheKey + ':lab:' + placed.map(l => l.name).join('|')}));
+}
+function labelMode(on) {
+  const pg = R && R.lesson.paged && R.lesson.pages[R.page], o = R && R.L.mid; if (!pg || !pg.point || !o || !o.def.art) return;
+  if (on) {if (R.labeling) return; R.labeling = true; R.masked = true; R.placed = R.placed || new Set(); stageEl.classList.add('point'); paintLabels(); o.glow = 1;}
+  else {R.labeling = false; R.masked = false; R.placed = null; stageEl.classList.remove('point'); swapLayerTex(o, layerCanvas(R.lesson, o.def));}
+}
+function labelDrop(name, x, y) {
+  const i = labelAt(x, y); if (i == null) return 'miss'; if (i < 0) return 'near';
+  const pg = R.lesson.pages[R.page], l = pg.point.labels[i]; if (l.name !== name) {const o = R.L.mid; if (o) o.shake = .4; return 'bad';}
+  R.placed.add(name); paintLabels(); const o = R.L.mid; if (o) o.glow = 1.2; ctx.emit('spark', {n: 10, box: [.4, 1.2, .3, .8, 0, .2], v: [0, .1, 0], life: 1.2, size: .06, stagger: .4}); return 'ok';
+}
+// a hands-on mechanic on the book: the controls sit on the paper page, the pop-up on the right reacts
+// o: {key (the concept), tryKey, tag, step, pill, open, next (button label), after()}
+function askPlay(m, o) {
+  const L = R.lesson, r0 = R, live = m.live, names = m.type === 'label' ? L.pages[R.page].point.labels.map(l => l.name) : null; let v = 0;
+  $('leafPage').classList.add('playing');
+  return BQ.ask({tag: `${o.tag} · ${Play.ICON[m.type]} 立體書機關：${Play.NAMES[m.type]}`, step: o.step, stem: m.type === 'label' ? `這一頁的插圖有 ${names.length} 個名稱被藏起來了，把它們放回去！` : m.stem, opts: [], open: o.open, pill: o.pill, body: '<div class="pl"></div>',
+    onOpen() {if (m.type === 'label') labelMode(true); if (S.theta < 3 && S.turnT < 0) turn(1);},
+    onClose() {R.playCtl = null; R.playTick = null; if (R === r0) Object.values(R.L).forEach(x => x.holder && x.holder.scale.setScalar(1)); $('leafPage').classList.remove('playing'); if (R === r0 && R.labeling) labelMode(false);},
+    ready(card) {
+      R.playTick = m.type === 'slider' ? (c, dt) => {if (live) live(c, v, dt); else {const mid = c.L.mid || Object.values(c.L)[1]; if (mid) {mid.glow = Math.max(mid.glow || 0, .25 + v * .9); mid.holder.scale.setScalar(1 + v * .1);} R.sparkT = (R.sparkT || 0) + dt * v * 6; if (R.sparkT > 1) {R.sparkT = 0; c.emit('spark', {n: 2, box: [.3, 1.3, .2, .7, 0, .3], v: [0, .12, 0], life: 1.2, size: .05});}}} : null;
+      R.playCtl = Play.render(m, card.el.querySelector('.pl'), {
+        ok: () => AU.sfx.ok(), no: t => {AU.sfx.no(); if (t) card.fb(t);}, tick: () => AU.sfx.thunk(),
+        live: x => {v = x;}, state: i => {AU.sfx.page(); if (m.state) m.state(ctx, i); record(`${o.tag}：拉桿拉到「${m.states[i].t.slice(0, 12)}…」`);},
+        flapped: (i, ok, c) => {ok ? AU.sfx.ok() : AU.sfx.no(); if (m.flap) m.flap(ctx, i, ok, c); else if (ok) {const mid = R.L.mid; if (mid) mid.glow = 1;} record(`${o.tag}：翻翻看第 ${i + 1} 張${ok ? '判斷正確' : '判斷錯誤'}`);},
+        drop: labelDrop,
+        done(first) {
+          if (R !== r0) return; Game.answer(L, o.key, first, firstTry(o.tryKey), m.type === 'flap' ? 2 : 6); Game.xp(first ? 12 : 5, first ? '機關一次成功' : '完成機關');
+          record(`${o.tag}：${Play.NAMES[m.type]}${first ? '一次成功' : '完成'}`); card.fb(Play.okText(m), true); AU.sfx.chime();
+          Object.values(R.L).forEach((x, k) => ctx.after(k * .15, () => {x.glow = 1.1;})); ctx.emit('spark', {n: 30, box: [.1, 1.5, .1, .8, -.3, .5], v: [0, .12, 0], life: 1.8, size: .07, stagger: 1.5}); if (m.win) m.win(ctx);
+          R.playTick = null; Object.values(R.L).forEach(x => x.holder && x.holder.scale.setScalar(1)); card.next(o.next || '接著想一想 →', () => {$('leafPage').classList.remove('playing'); o.after();});
+        },
+      }, names);
+    }});
 }
 let last = performance.now(), stageRect = null;
 addEventListener('resize', () => {stageRect = null;});
@@ -381,7 +428,7 @@ function frame(now) {
   } else {leafFront.visible = leafBack.visible = false; if (!frozen) {const d = S.popTarget - S.pop; S.pop += Math.sign(d) * Math.min(Math.abs(d), dt / (d > 0 ? 1.2 : .7));}}
   S.fogBoost = Math.max(0, S.fogBoost - dt * .3);
   lantern.intensity = .45 * (S.popManual ?? S.pop) * (1 + .15 * Math.sin(T * 9)); hemi.intensity = 1.1 - .35 * S.night; sun.intensity = 2.2 - .9 * S.night;
-  updateScene(frozen ? 0 : dt); R.lesson.tick && R.lesson.tick(ctx, T, frozen ? 0 : dt); applyFx(frozen ? 0 : dt);
+  updateScene(frozen ? 0 : dt); R.lesson.tick && R.lesson.tick(ctx, T, frozen ? 0 : dt); if (R.playTick && !frozen) R.playTick(ctx, dt); applyFx(frozen ? 0 : dt);
   // camera: cinematic targets during the preview, user-controlled while reading
   const tgt = S.mode === 'read' ? {look: READ_LOOK, dist: S.user.dist, yaw: S.user.yaw, pitch: S.user.pitch} : S.camT, k = 1 - Math.exp(-dt * (S.mode === 'read' ? 6 : 1.9)), c = S.cam;
   c.look.lerp(new THREE.Vector3(S.narrow && S.mode !== 'read' ? Math.max(.62, tgt.look[0]) : tgt.look[0], tgt.look[1] + (S.narrow && S.mode !== 'read' ? .08 : 0), tgt.look[2]), k); c.dist += (tgt.dist - c.dist) * k; c.yaw += (tgt.yaw - c.yaw) * k; c.pitch += (tgt.pitch - c.pitch) * k;
@@ -425,7 +472,7 @@ async function startTeaser() {
     S.speaker = b.who; showSub(b.who, b.text); const eo = R.C[b.scene + ':' + (b.emoteOn || b.who)]; if (b.emote && eo) showEmote(eo, b.emote); if (b.pop) showStamp(b.pop);
     $('prog').style.width = ((i + 1) / (beats.length + 1) * 100) + '%';
     await AU.speak(L.id + '/b' + i, b.text, voiceOpts(L, b.who)); if (my !== runId) return;
-    S.speaker = null; await wait(.4); if (my !== runId) return;
+    S.speaker = null; await wait(.4 / SPD()); if (my !== runId) return;
   }
   showSub(null); S.camT = CAMS.stage; $('veil').classList.add('show'); $('bigq').textContent = L.teaser.hook; $('bigq').classList.add('show'); $('prog').style.width = '100%';
   await AU.speak(L.id + '/hook', L.teaser.hook, voiceOpts(L, '旁白')); if (my !== runId) return; await wait(.9); if (my !== runId) return;
@@ -444,17 +491,29 @@ function enterRead() {
   setReading(true); S.user = {...READ_VIEW}; $('hint').style.opacity = 1; $('pageTag').textContent = R.lesson.pageName; $('leafNo').textContent = R.lesson.pageName; tab('text'); setStep(2);
   const r = R; setTimeout(() => {if (R === r && S.mode === 'read' && S.theta < .01) turn(1);}, 700);
   if (R.lesson.paged) {S.fold = null; if (R.page !== 0) mountLayers(R.lesson.pages[0].layers); showPage(0);}
-  else if ((R.qi || 0) < R.lesson.quiz.length) askQuiz(R.qi || 0);
+  else if ((R.si || 0) < readSeq(R.lesson).length) runSeq(R.si || 0);
 }
 // sample lessons: the questions come one after another on the book; a right answer plays its scene on the stage
 const firstTry = key => {R.tried = R.tried || {}; const f = !R.tried[key]; R.tried[key] = 1; return f;};
-function askQuiz(i) {
-  const L = R.lesson, q = L.quiz[i], r = R, n = L.quiz.length; R.qi = i;
-  BQ.ask({tag: q.tag, step: [i, n], stem: q.stem, opts: q.opts, pill: i ? `下一題（${i + 1}/${n}）` : `讀完課文了嗎？點這裡回答問題（1/${n}）`, open: i > 0,
+// sample lessons: questions and hands-on mechanics come one after another on the book ({at: i} puts a mechanic before question i)
+function readSeq(L) {
+  if (L._seq) return L._seq; const play = (L.play || []).map((m, j) => ({m: Object.assign({}, m, Play.norm(m) || {}), j})), out = [];
+  L.quiz.forEach((q, i) => {play.filter(p => (p.m.at || 0) === i).forEach(p => out.push(p)); out.push({q: i});});
+  play.filter(p => (p.m.at || 0) >= L.quiz.length).forEach(p => out.push(p)); return L._seq = out;
+}
+function runSeq(si) {
+  const L = R.lesson, seq = readSeq(L), st = seq[si]; R.si = si; if (!st) return showReveal();
+  const pill = si ? `下一關（${si + 1}/${seq.length}）` : `讀完課文了嗎？點這裡開始（1/${seq.length}）`;
+  if (st.q != null) return askQuiz(st.q, si, pill);
+  askPlay(st.m, {key: 'm' + st.j, tryKey: 'mm' + st.j, tag: `第 ${si + 1} 關`, step: [si, seq.length], pill, open: si > 0, next: seq[si + 1] ? '下一關 →' : '看揭曉 →', after: () => runSeq(si + 1)});
+}
+function askQuiz(i, si, pill) {
+  const L = R.lesson, q = L.quiz[i], r = R, n = readSeq(L).length; R.qi = i;
+  BQ.ask({tag: q.tag, step: [si, n], stem: q.stem, opts: q.opts, pill, open: si > 0,
     pick(k, card) {
       if (S.theta < 3 && S.turnT < 0) turn(1); rec.tries++; const first = firstTry('q' + i); Game.answer(L, 'q' + i, k === q.ans, first, q.opts.length);
-      if (k === q.ans) {card.mark(k, 'right'); card.lock(); AU.sfx.ok(); Game.xp(first ? 10 : 4, first ? '一次答對' : ''); record(`提問 ${i + 1} 答對`); R.qi = i + 1; q.run(ctx); BQ.collapse('✓ ' + q.ok, true); const tk = BQ.token;
-        ctx.after(q.wait || 5, () => {if (R !== r || BQ.token !== tk) return; L.quiz[i + 1] ? askQuiz(i + 1) : showReveal();});}
+      if (k === q.ans) {card.mark(k, 'right'); card.lock(); AU.sfx.ok(); Game.xp(first ? 10 : 4, first ? '一次答對' : ''); record(`提問 ${i + 1} 答對`); R.si = si + 1; q.run(ctx); BQ.collapse('✓ ' + q.ok, true); const tk = BQ.token;
+        ctx.after(q.wait || 5, () => {if (R !== r || BQ.token !== tk) return; runSeq(si + 1);});}
       else {card.mark(k, 'wrong'); card.fb(q.hints[k] || '再想想看，回到課文找線索。'); AU.sfx.no(); record(`提問 ${i + 1} 選了「${q.opts[k]}」`);}
     }});
 }
@@ -466,7 +525,7 @@ function renderText(segs) {
 function showPage(i) {
   const L = R.lesson, pg = L.pages[i], N = L.pages.length; R.page = i; L.keyTerms = pg.keyTerms; L.text = pg.text;
   $('pageTag').textContent = `第 ${i + 1} / ${N} 頁　${pg.title}`; renderText(pg.text); $('pageDots').innerHTML = L.pages.map((_, k) => `<i class="${k < i ? 'done' : k === i ? 'on' : ''}"></i>`).join(''); $('pageDots').style.display = '';
-  $('leafNo').textContent = `第 ${i + 1} / ${N} 頁　${pg.title}`; R.masked = false; $('pageArt').classList.remove('big'); $('btnArt').style.display = pg.art ? '' : 'none'; if (pg.art) {$('pageArtImg').src = Custom.svgUrl(pg.art.svg); $('pageArtCap').textContent = '圖：' + pg.art.name + '（點一下關閉）';}
+  $('leafNo').textContent = `第 ${i + 1} / ${N} 頁　${pg.title}`; R.masked = R.labeling = false; R.placed = null; $('pageArt').classList.remove('big'); $('btnArt').style.display = pg.art ? '' : 'none'; if (pg.art) {$('pageArtImg').src = Custom.svgUrl(pg.art.svg); $('pageArtCap').textContent = '圖：' + pg.art.name + '（點一下關閉）';}
   $('btnPlain').style.display = pg.plain ? '' : 'none'; $('plain').style.display = 'none'; $('plain').textContent = pg.plain; $('btnPlain').textContent = '顯示白話翻譯';
   $('gloss').className = 'gloss empty'; $('gloss').innerHTML = '<div class="w">　</div><div class="d">點金色字詞，看解釋和立體書的變化。</div>';
   R.tex.readL = pageTex(L, 'readL'); const back = R.tex.readL; back.wrapS = THREE.RepeatWrapping; back.repeat.x = -1; back.offset.x = 1; leafBack.material.map = back; leafBack.material.needsUpdate = true;
@@ -477,15 +536,8 @@ function showPage(i) {
       if (k === q.ans) {card.mark(k, 'right'); card.lock(); card.fb(q.ok, true); AU.sfx.ok(); Game.xp(first ? 10 : 4, first ? '一次答對' : ''); record(`第 ${i + 1} 頁的提問答對`); q.run(ctx); card.next(i === N - 1 ? '看揭曉 →' : '翻到下一頁 →', goNext);}
       else {card.mark(k, 'wrong'); card.fb(q.hints[k]); AU.sfx.no(); record(`第 ${i + 1} 頁選了「${q.opts[k]}」`);}
     }});
-  // pages with a labelled illustration start with "find it on the pop-up": the labels turn into lettered markers
-  const pt = pg.point, target = pt && pt.labels[pt.ans].name;
-  const qTok = !pt ? askMC(false) : BQ.ask({tag: `第 ${i + 1} 頁 · 找一找`, step: [i, N], stem: `在右邊的立體書上，點出「${target}」。`, note: '圖上的名稱變成字母了。直接點圖上的字母，或按下面的按鈕。', opts: pt.labels.map(() => ''), row: true, pill: '讀完這一頁了嗎？先到立體書上找一找',
-    onOpen: () => maskArt(true), onClose: () => {if (R === r0 && R.masked) maskArt(false);},
-    pick(k, card) {
-      rec.tries++; const first = firstTry('pt' + i); Game.answer(L, 'p' + i, k === pt.ans, first, pt.labels.length);
-      if (k === pt.ans) {Game.xp(first ? 8 : 3, '找到了'); card.mark(k, 'right'); card.lock(); maskArt(false); card.fb(`答對了！這就是「${target}」。圖上的名稱都回來了，再看一眼它們的位置。`, true); AU.sfx.ok(); record(`第 ${i + 1} 頁在圖上找到「${target}」`); const o = R.L.mid; if (o) o.glow = 1; card.next('接著想一想 →', () => askMC(true));}
-      else {card.mark(k, 'wrong'); card.fb(`${'ABCDEF'[k]} 是「${pt.labels[k].name}」，不是「${target}」。回課文找線索，再找一次。`); AU.sfx.no(); record(`第 ${i + 1} 頁找「${target}」時點了「${pt.labels[k].name}」`);}
-    }});
+  // every page starts with a hands-on mechanic (drag names back onto the picture, order, pull tab, flaps), then one question
+  const qTok = pg.play ? askPlay(pg.play, {key: 'p' + i, tryKey: 'pm' + i, tag: `第 ${i + 1} 頁`, step: [i, N], pill: '讀完這一頁了嗎？來玩這一頁的立體書機關 ✋', after: () => askMC(true)}) : askMC(false);
   $('textWrap').scrollTop = 0;
   const my = ++runId, r = R; ctx.after(i === 0 ? 3.2 : 2.4, async () => {for (const line of pg.narration) {if (my !== runId || R !== r) return; S.speaker = '旁白'; showSub('旁白', line); await AU.speak(L.id + '/p' + i, line, voiceOpts(L, '旁白')); if (my !== runId || R !== r) return; S.speaker = null; await wait(.3);} if (my === runId && R === r) {showSub(null); if (BQ.token === qTok) BQ.expand();}});
 }
@@ -500,7 +552,7 @@ function resetQuiz() {
   $('spriteLog').innerHTML = '<div class="sp bot">嗨！我是書精靈。讀到哪裡看不懂，就問我吧，我只會根據課文回答喔。</div>'; $('sprite').classList.remove('show');
   const L = R.lesson; rec = {log: [], tries: 0, seen: new Set(), score: null}; $('log').textContent = '學習紀錄（之後會進老師後台）：尚無紀錄'; S.guess = ''; S.shown = 0;
   $('pageDots').style.display = 'none';
-  $('quizBox').innerHTML = '<div class="notice">提問和測驗都直接出現在立體書上。這裡是你這一課的學習紀錄。</div>'; R.qi = 0; R.ex = null;
+  $('quizBox').innerHTML = '<div class="notice">提問和測驗都直接出現在立體書上。這裡是你這一課的學習紀錄。</div>'; R.qi = 0; R.si = 0; R.ex = null; R.playTick = null; $('leafPage').classList.remove('playing');
   if (L.paged) {if (R.page !== 0) {mountLayers(L.pages[0].layers); R.page = 0;} L.text = L.pages[0].text; L.keyTerms = L.pages[0].keyTerms; renderText(L.text);}
   $('examBox').innerHTML = ''; $('examLock').style.display = '';
   document.querySelectorAll('.hs').forEach(x => x.classList.remove('on', 'seen')); $('gloss').className = 'gloss empty'; $('gloss').innerHTML = '<div class="w">　</div><div class="d">點金色字詞，看解釋和立體書的變化。</div>';
@@ -508,6 +560,7 @@ function resetQuiz() {
 }
 let pick = null;
 function fillLesson(L) {
+  roleButtons(L);
   $('tagK').textContent = `${L.subjectEn} · ${L.subject} / ${L.lessonNo}`; $('tagT').textContent = `〈${L.title}〉`;
   $('counterK').textContent = L.counter ? L.counter.label : ''; $('src').textContent = L.source;
   $('btnArt').style.display = 'none'; $('goals').innerHTML = (L.goals || []).map(g => `<li>${g}</li>`).join(''); $('goalBox').style.display = L.goals && L.goals.length ? '' : 'none';
@@ -556,7 +609,7 @@ function showReveal() {
 // the final test, one question at a time on the book; the open question comes last
 function startExam() {
   const L = R.lesson, n = L.exam.length; $('reveal').classList.remove('show'); if (S.mode !== 'read') enterRead(); AU.stopVoice(); showSub(null); runId++;
-  if (!R.ex) R.ex = {i: 0, right: 0, open: '', hearts: 3, combo: 0, xp: 0, graded: null}; const ex = R.ex; if (R.masked) maskArt(false); $('leafPage').classList.add('exam'); tab('text');
+  if (!R.ex) R.ex = {i: 0, right: 0, open: '', hearts: 3, combo: 0, xp: 0, graded: null}; const ex = R.ex; if (R.labeling) labelMode(false); $('leafPage').classList.add('exam'); tab('text');
   const finish = () => {
     const right = ex.right, stars = Game.starsOf(right, n, ex.hearts), prev = ST.done[L.id] || {}; rec.score = right; ST.done[L.id] = {score: right, total: n, at: Date.now(), stars: Math.max(stars, prev.stars || 0)};
     const gain = 30 + stars * 10; Game.xp(gain, '守住這座島！'); ex.xp += gain;
@@ -775,6 +828,7 @@ function renderDash() {
       <div class="dgrid"><div><h3>各題答錯比例</h3>${qs.map(q => bar(q.name, q.err, q === worst ? 'bad' : '')).join('')}</div><div><h3>最多人點開的字詞</h3>${terms.map(t => bar(t.w, t.c, 'ok')).join('')}</div></div>
       <div class="dtip">教學建議：「${worst.name}」答錯比例最高（${worst.err}%），下一堂課可以先帶全班回到課文對應的段落；最多人點開的字詞是「${terms[0].w}」，可以多花一分鐘解釋。</div>
       ${(() => {const ms = Game.mastery(L).filter(c => c.p != null), asked = ((ST.game || {}).asked || {})[L.id] || []; return ms.length || asked.length ? `<div class="dme"><b>這台裝置的學習者模型（真實資料）</b>${ms.length ? '<div class="mgrid">' + ms.map(c => `<div class="mrow"><span>${esc(c.name)}</span><i><s class="${c.p >= .8 ? 'ok' : c.p < .45 ? 'bad' : ''}" style="width:${Math.round(c.p * 100)}%"></s></i><em>${Math.round(c.p * 100)}%</em></div>`).join('') + '</div>' : ''}${asked.length ? '<div class="asked">問過書精靈：' + asked.slice(-5).map(q => `「${esc(q)}」`).join('　') + '</div>' : ''}${ms.some(c => c.p < .45) ? `<div class="dtip">建議：「${esc(ms.filter(c => c.p < .45).sort((a, b) => a.p - b.p)[0].name)}」的掌握度最低，下一堂課先補這個概念。</div>` : ''}</div>` : '';})()}
+      ${L.role && Role.countOf(L) ? `<div class="dme">角色對話任務（真實資料）：和「${esc(L.role.name)}」對話，問出 ${Role.countOf(L)}/${L.role.secrets.length} 個秘密${Role.doneOf(L) ? '，任務完成 🏅' : ''}</div>` : ''}
       ${me ? `<div class="dme">這台裝置的真實紀錄：預測「${(me.guess || '（跳過）').replace(/</g, '&lt;')}」${me.hit ? '（猜中方向）' : ''}　·　提問嘗試 ${me.tries} 次　·　點了 ${me.seen.length} 個字詞　·　測驗 ${me.score}/${me.total}${me.open ? `<br>開放題回答：「${me.open.replace(/</g, '&lt;')}」` : ''}</div>` : '<div class="dme">這台裝置還沒有人完成這一課。</div>'}</div>`;
   }).join('') : '<div class="box">還沒有已發布的課程。先到「老師上傳」生成一課。</div>');
 }
@@ -839,6 +893,22 @@ Game.bind({state: () => ST, save, lessons: ALL, sample: () => SAMPLE, record: s 
   gradeName: L => L.grade ? Curri.GNAME[L.grade] : '國中',
   cardImage: L => cardImgs[L.id] || (cardImgs[L.id] = L.custom ? islandCards(L)[0].canvas.toDataURL() : thumbFor(L))});
 $('navBook').onclick = () => {AU.unlock(); genAll(); Game.openBook();};
+// ---- character conversations (js/role.js)
+const lessonText = L => L.paged ? L.pages.map(p => p.text.map(x => x[1]).join('')).join('\n') : (L.text || []).map(x => x[1]).join('');
+const roleStore = () => {const g = ST.game || (ST.game = {xp: 0, mastery: {}, asked: {}, graded: {}}); return g.roles || (g.roles = {});};
+Role.bind({sample: () => SAMPLE, lessonText, gradeName: L => L.grade ? Curri.GNAME[L.grade] : '國中', retrieve: (L, q) => Game.retrieve(L, {text: lessonText(L)}, q),
+  figure: name => {const c = paperCut(260, 520, painter(name), 7); return c;},
+  speak: (text, voice) => AU.speak('role', text, TTS ? {tts: TTS, voice: voice || 'rounded', noFile: true} : {noFile: true}), stop: () => AU.stopVoice(),
+  speed: SPD, cycleSpeed, xp: (n, why) => Game.xp(n, why), record: t => {try {record(t);} catch (e) {}}, sfx: k => AU.sfx[k] && AU.sfx[k](), store: roleStore, save,
+  done: L => {roleButtons(L); try {renderDash();} catch (e) {}}});
+function roleButtons(L) {
+  const r = L && L.role, k = Role.countOf(L), n = r ? r.secrets.length : 0, done = r && k === n;
+  $('btnRole').style.display = r ? '' : 'none'; if (!r) return;
+  $('btnRole').textContent = `🎭 和${r.name}聊天 ${done ? '🏅' : k + '/' + n}`; $('btnRole').classList.toggle('done', !!done);
+  $('btnRoleRev').innerHTML = done ? `🏅 已完成任務：${esc(r.mission)}（再聊聊）` : `🎭 角色任務：${esc(r.mission)}（${k}/${n}）`;
+}
+$('btnRole').onclick = $('btnRoleRev').onclick = () => {AU.unlock(); $('sprite').classList.remove('show'); runId++; showSub(null); Role.open(R.lesson);};
+document.querySelectorAll('.spdbtn').forEach(b => {b.textContent = speedLabel(); b.onclick = e => {e.stopPropagation(); AU.unlock(); cycleSpeed();};});
 {const b = document.getElementById('boot'); if (b) {b.classList.add('done'); setTimeout(() => b.remove(), 600);}}
-window.__demo = {BQ, markerXY: i => {const pg = R.lesson.pages[R.page], o = R.L.mid, l = pg.point.labels[i], [u, v] = artUV(o, l.cx, l.cy), p = new THREE.Vector3((u - .5) * o.def.w, v * o.def.h, 0); o.mesh.localToWorld(p); p.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];}, map3d, S, show, openLesson, genAll, get R() {return R;}, showPredict, enterRead, showReveal};
+window.__demo = {BQ, markerXY: i => {const pg = R.lesson.pages[R.page], o = R.L.mid, l = pg.point.labels[i], [u, v] = artUV(o, l.cx, l.cy), p = new THREE.Vector3((u - .5) * o.def.w, v * o.def.h, 0); o.mesh.localToWorld(p); p.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];}, map3d, S, show, openLesson, genAll, get R() {return R;}, showPredict, enterRead, showReveal, page: i => {BQ.hide(); mountLayers(R.lesson.pages[i].layers); showPage(i);}, Role};
 })();
