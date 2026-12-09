@@ -128,7 +128,7 @@
   .leafpage .gloss .w { color: #a35a12; font-size: 17px; } .leafpage .gloss .d { font-size: 13.5px; margin-top: 2px; } .leafpage .gloss .fx { color: #1f6a47; margin-top: 2px; }
   .leafpage .pdots { margin: 8px 0 0; } .leafpage .pdots i { background: #e0d3b4; } .leafpage .pdots i.on { background: #d19a2a; } .leafpage .pdots i.done { background: #3a9d6e; }
   .leafpage .notice { background: rgba(209, 154, 42, .12); border-color: rgba(209, 154, 42, .45); color: #3a2c1c; } .leafpage .log, .leafpage .src { color: #6a5a45; border-color: #dccfb2; } .leafpage .pane h2 { color: #8a7a60; } .leafpage pre { color: #3a2c1c; background: rgba(0, 0, 0, .05); }
-  .leafpage.exam .textwrap, .leafpage.exam .tools, .leafpage.exam .goalbox, .leafpage.exam .pdots { display: none; }
+  .leafpage.exam .sprite, .leafpage.exam .textwrap, .leafpage.exam .tools, .leafpage.exam .goalbox, .leafpage.exam .pdots { display: none; }
   .bookq { display: none; flex: none; margin-top: 10px; border-top: 2px dashed #d9c7a0; padding-top: 10px; max-height: 62%; overflow-y: auto; } .leafpage.exam .bookq { border: 0; max-height: none; flex: 1; }
   .bookq.show { display: block; }
   .bookq button.bq-pill { display: block; width: 100%; text-align: left; background: #fffaf0; color: #2a2018; border-radius: 12px; padding: 10px 14px; font-weight: 700; font-size: 14.5px; line-height: 1.55; border: 2px solid #d19a2a; white-space: normal; animation: bqpulse 2s ease-in-out infinite; }
@@ -160,6 +160,34 @@
   #pageArt { display: none; } #pageArt.big { display: flex; position: fixed; inset: 5vh 5vw; z-index: 90; margin: 0; cursor: zoom-out; flex-direction: column; justify-content: center; background: #efe3c8; border-radius: 14px; padding: 10px; text-align: center; box-shadow: 0 0 0 100vmax rgba(8, 12, 22, .8); } #pageArt.big img { max-height: 80vh; max-width: 100%; object-fit: contain; margin: 0 auto; } #pageArt figcaption { font-size: 13px; color: #6a5a45; padding-top: 6px; }
   #btnTurn { display: none; }
   .goalbox .gk { cursor: pointer; } .goalbox .gk::after { content: "　▾"; } .goalbox.mini .gk::after { content: "　▸ 點開看"; } .goalbox.mini ul { display: none; } .goalbox.mini { padding-bottom: 8px; }
+  /* ---- game layer */
+  .lvchip { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink); background: rgba(255, 255, 255, .06); border: 1px solid rgba(232, 196, 106, .5); border-radius: 999px; padding: 4px 11px; } .lvchip b { color: var(--gold); } .lvchip i { width: 54px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .15); overflow: hidden; } .lvchip s { display: block; height: 100%; background: var(--gold); text-decoration: none; } .lvchip span { color: var(--mute); font-size: 11px; }
+  .lvchip:empty { display: none; }
+  #toasts { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 150; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+  .toast { background: #1d2a4d; color: var(--gold); border: 1px solid rgba(232, 196, 106, .6); border-radius: 999px; padding: 6px 16px; font-weight: 700; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); animation: tin .3s ease-out; transition: opacity .5s, transform .5s; } .toast.lv { background: var(--gold); color: #1a2236; font-size: 16px; } .toast.out { opacity: 0; transform: translateY(-10px); }
+  @keyframes tin { from { opacity: 0; transform: translateY(10px) scale(.9); } }
+  .dstars { text-align: center; margin: 2px 0 8px; } .dstars span { display: block; font-size: 38px; color: #ffcf4a; letter-spacing: 6px; text-shadow: 0 2px 10px rgba(255, 190, 60, .5); } .dstars em { font-style: normal; font-size: 13px; color: var(--mute); }
+  #dMastery { margin: 10px 0 4px; } .mk { font-size: 11px; color: var(--gold); margin-bottom: 4px; letter-spacing: .06em; }
+  .mrow { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 4px 0; } .mrow span { width: 7.5em; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mrow i { flex: 1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .12); overflow: hidden; } .mrow s { display: block; height: 100%; background: #e8c46a; text-decoration: none; border-radius: 4px; } .mrow s.ok { background: #3fbf7f; } .mrow s.bad { background: #e0705a; } .mrow em { width: 3em; text-align: right; font-style: normal; color: var(--mute); font-size: 12px; }
+  .sprbtn { background: #fff3c9 !important; border-color: #e3c06a !important; font-weight: 700; } .sprbtn.pulse { animation: bqpulse 1.6s ease-in-out 4; }
+  .sprite { display: none; flex: none; margin-top: 8px; border: 1.5px solid #e3c06a; border-radius: 14px; background: #fffaf0; padding: 8px 10px; } .sprite.show { display: block; }
+  .sphead { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; color: #6a4a1c; } .sphead span { flex: 1; font-weight: 400; font-size: 11.5px; color: #9a8a70; } .sphead button { background: none; border: 0; color: #9a8a70; padding: 0 4px; font-size: 14px; }
+  .splog { max-height: 150px; overflow-y: auto; margin: 6px 0; display: flex; flex-direction: column; gap: 6px; } .sp { max-width: 88%; font-size: 13.5px; line-height: 1.6; padding: 6px 10px; border-radius: 12px; } .sp.me { align-self: flex-end; background: #2b3a63; color: #fff; border-bottom-right-radius: 4px; } .sp.bot { align-self: flex-start; background: #efe3c8; color: #2a2018; border-bottom-left-radius: 4px; } .sp.bot.ai::after { content: "AI"; font: 700 9px sans-serif; color: #a0661c; margin-left: 6px; }
+  .spsug { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; } .spsug button.sug { background: #fff; color: #6a4a1c; border: 1px solid #e0cfa6; border-radius: 999px; padding: 2px 10px; font-size: 12px; }
+  .sprow { display: flex; gap: 6px; } .sprow input { flex: 1; margin: 0; background: #fff; color: #2a2018; border: 1px solid #d9c7a0; border-radius: 10px; padding: 6px 10px; font-size: 14px; } .sprow button { background: #d19a2a; color: #fff; border: 0; border-radius: 10px; padding: 6px 14px; font-weight: 700; }
+  .rub { margin-top: 8px; background: #fff; border: 1px solid #e0cfa6; border-radius: 10px; padding: 8px 10px; font-size: 13.5px; color: #2a2018; } .rr { display: flex; justify-content: space-between; padding: 2px 0; } .rr b { color: #d19a2a; letter-spacing: 2px; } .rg { margin-top: 6px; color: #1f6a47; } .rn { margin-top: 3px; color: #8a4a1e; } .rk { color: #6a5a45; margin-bottom: 4px; } .rc { display: block; padding: 2px 0; cursor: pointer; } .rm { margin-top: 8px; font-size: 13px; color: #4a3a22; background: #f6edd6; border-radius: 8px; padding: 6px 10px; line-height: 1.65; }
+  .overlay { position: fixed; inset: 0; z-index: 120; background: rgba(8, 12, 22, .72); display: none; align-items: center; justify-content: center; padding: 20px; } .overlay.show { display: flex; }
+  .obox { background: #121b33; border: 1px solid var(--edge); border-radius: 18px; padding: 20px 22px; max-height: 88vh; overflow-y: auto; width: min(560px, 100%); } .obox.wide { width: min(1040px, 100%); } .ohead { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 14px; } .ohead > div { flex: 1; } .ohead h2 { margin: 4px 0 0; font-size: 20px; } .oclose { padding: 4px 12px; }
+  .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; } .ccard { background: #fffaf0; color: #2a2018; border-radius: 14px; overflow: hidden; box-shadow: 0 6px 18px rgba(0, 0, 0, .35); } .ccard .k { color: #a0661c; font-size: 11px; }
+  .cimg { height: 140px; background: #efe3c8 center/contain no-repeat; position: relative; } .cimg span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 14px; background: rgba(10, 16, 30, .55); backdrop-filter: grayscale(1); -webkit-backdrop-filter: grayscale(1); }
+  .cbody { padding: 10px 12px 12px; } .cbody b { font-family: "Noto Serif TC", serif; font-size: 16px; } .cstars { color: #e0a41c; font-size: 18px; letter-spacing: 3px; margin: 2px 0 4px; } .ccard .mrow i { background: #e8dcc0; } .ccard .mrow em { color: #8a7a60; } .mnone { font-size: 12px; color: #9a8a70; }
+  .onote { margin-top: 14px; font-size: 13px; color: var(--mute); line-height: 1.7; }
+  .tourbtn { background: transparent; border: 1px dashed rgba(232, 196, 106, .7); color: var(--gold); }
+  #tour { position: fixed; right: 18px; bottom: 18px; z-index: 140; width: min(360px, calc(100vw - 36px)); background: #fffaf0; color: #2a2018; border-radius: 16px; padding: 14px 16px 12px; box-shadow: 0 14px 40px rgba(0, 0, 0, .5); border: 2px solid #e3c06a; display: none; } #tour.show { display: block; animation: bqin .3s ease-out; }
+  #tour .k { color: #a0661c; font-size: 11px; } #tour h3 { margin: 4px 0 6px; font-size: 17px; } #tour p { margin: 0 0 10px; font-size: 13.5px; line-height: 1.7; color: #4a3a22; }
+  .trow2 { display: flex; gap: 6px; } .trow2 button { padding: 6px 10px; font-size: 13px; background: #fff; color: #4a3a22; border: 1px solid #d9c7a0; } .trow2 button.primary { flex: 1; background: #d19a2a; color: #fff; border: 0; } .trow2 button:disabled { opacity: .4; }
+  .tdots { display: flex; gap: 4px; margin-top: 10px; } .tdots i { flex: 1; height: 4px; border-radius: 2px; background: #e0d3b4; } .tdots i.on { background: #d19a2a; } .tdots i.done { background: #3a9d6e; }
+  .mgrid { margin: 6px 0; } .asked { font-size: 12.5px; color: var(--mute); margin-top: 6px; }
   .fl { display: block; font-size: 12.5px; color: var(--gold); margin: 12px 0 6px; } .fl input { margin: 6px 0 0; }
   .tbtn { cursor: pointer; font-size: 13px; } .pv { font-size: 13px; line-height: 1.8; color: var(--ink); background: rgba(0, 0, 0, .22); border-radius: 10px; padding: 8px 12px; }
   .dwrap { max-width: 1040px; margin: 0 auto; padding: 26px 22px 60px; } .dtop { display: flex; gap: 20px; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; margin-bottom: 18px; } .dtop h1 { margin: 4px 0 0; font-size: 28px; } .dtop .k { font-size: 11px; color: var(--gold); }
@@ -277,7 +305,7 @@
     .panel.leafpage { order: 0; animation: none; box-shadow: none; min-height: 50vh; } .leafpage::before { display: none; } .leafpage .tabs { padding: 12px 16px 0; } .leafpage .pane { padding: 8px 16px 28px; overflow: visible; } .leafpage .pane.on#pane-text { overflow: visible; } .leafpage .textwrap { overflow: visible; } .bookq { max-height: none; }
     .tag .k, .hint { display: none; } .tag .t { font-size: 16px; }
     .steps { top: auto; bottom: 62px; right: auto; left: 50%; transform: translateX(-50%); } .steps button { padding: 4px 7px; font-size: 11px; }
-    .app.reading .steps { display: none; } .app.reading #readControls { top: auto; bottom: 10px; right: 10px; } .app.reading #readControls button { padding: 5px 10px; font-size: 12px; } .app.reading .sub { bottom: 52px; }
+    .top { overflow-x: auto; scrollbar-width: none; } .top::-webkit-scrollbar { display: none; } .top > * { flex-shrink: 0; } .lvchip i, .lvchip span { display: none; } #navBook { padding: 6px 8px; } .app.reading .steps { display: none; } .app.reading #readControls { top: auto; bottom: 10px; right: 10px; } .app.reading #readControls button { padding: 5px 10px; font-size: 12px; } .app.reading .sub { bottom: 52px; }
     .controls { bottom: 12px; gap: 6px; } .controls button { padding: 8px 12px; font-size: 13px; }
     .sub { bottom: 104px; padding: 10px 14px; } .sub .line { font-size: 15px; }
     .counter { top: 52px; padding: 6px 10px; } .counter .v { font-size: 18px; }
@@ -291,8 +319,10 @@
 <div id="boot"><div class="bk"><i></i><i></i><i></i></div><div class="bt">翻頁島</div><div class="bs">正在攤開立體書……第一次開啟需要幾秒</div></div>
 <div class="top">
   <div class="brand" id="navHome"><b>翻頁島</b><span class="mono">PopIsle · Demo</span></div>
+  <span class="lvchip" id="navLv" title="等級與經驗值"></span>
   <button id="navUpload">老師上傳</button>
   <button id="navMap">學習海圖</button>
+  <button id="navBook">收集冊</button>
   <button id="navDash">老師後台</button>
   <button id="navVoice" style="display:none" title="切換配音來源">語音：內建</button>
   <button id="navSound" title="聲音">🔊</button>
@@ -307,6 +337,7 @@
     <button class="primary" id="goTeacher">我是老師：上傳教材</button>
     <button id="goStudent">直接體驗學生端（載入三課範例）</button>
   </div>
+  <div class="row"><button class="tourbtn" id="goTour">▶ 評審導覽（3 分鐘看完所有功能）</button></div>
   <div class="flow"><span>① 上傳教材</span><i>→</i><span>② AI 解析、老師確認</span><i>→</i><span>③ 海圖長出島嶼</span><i>→</i><span>④ 立體書：預告・猜測・讀課文・揭曉・測驗</span></div>
 </div></section>
 
@@ -386,9 +417,9 @@
       <div style="display:flex;gap:8px"><button id="btnRevealClose" style="flex:1">再看看這一頁</button><button class="primary" id="btnToExam" style="flex:1">前往測驗 →</button></div>
     </div>
     <div class="card" id="doneCard">
-      <div class="n mono">Island cleared · 完成這座島</div><h3 id="doneT"></h3>
+      <div class="n mono">Island cleared · 守島成功</div><h3 id="doneT"></h3><div class="dstars" id="dStars"></div>
       <div class="stat"><div><b id="dScore"></b>測驗答對</div><div><b id="dTries"></b>提問嘗試次數</div><div><b id="dTerms"></b>點過的字詞</div></div>
-      <div class="lead" id="doneB"></div>
+      <div id="dMastery"></div><div class="lead" id="doneB"></div>
       <div style="display:flex;gap:8px"><button id="btnStay" style="flex:1">留在這一頁</button><button class="primary" id="btnBackMap" style="flex:1">回到學習海圖 →</button></div>
     </div>
     <div class="controls" id="teaserControls"><button id="btnPlay">⏸ 暫停</button><button id="btnTeaserReplay">⟲ 重看</button><button id="btnSkip" class="primary">跳過預告 ⏭</button></div>
@@ -399,13 +430,14 @@
     <div class="tabs"><span class="pgno mono" id="leafNo"></span><button class="on" data-tab="text">課文</button><button data-tab="quiz">紀錄</button><button data-tab="ai">素材</button></div>
     <div class="pane on" id="pane-text">
       <div class="goalbox mini" id="goalBox"><div class="mono gk">學習目標</div><ul id="goals"></ul></div>
-      <div class="tools"><button class="readbtn" id="btnRead">🔈 朗讀課文</button><button class="readbtn" id="btnPlain">顯示白話翻譯</button><button class="readbtn" id="btnArt" style="display:none">🔍 放大插圖</button><span class="grow"></span><button class="readbtn" id="fontDown" title="字小一點">A−</button><button class="readbtn" id="fontUp" title="字大一點">A＋</button></div>
+      <div class="tools"><button class="readbtn sprbtn" id="btnSprite">🧚 問書精靈</button><button class="readbtn" id="btnRead">🔈 朗讀課文</button><button class="readbtn" id="btnPlain">顯示白話翻譯</button><button class="readbtn" id="btnArt" style="display:none">🔍 放大插圖</button><span class="grow"></span><button class="readbtn" id="fontDown" title="字小一點">A−</button><button class="readbtn" id="fontUp" title="字大一點">A＋</button></div>
       <div class="textwrap" id="textWrap">
         <div class="classic" id="classic"></div>
         <div class="plain" id="plain" style="display:none"></div>
         <div class="gloss empty" id="gloss"><div class="w">　</div><div class="d">點金色字詞，看解釋和立體書的變化。</div></div>
       </div>
       <div class="pdots" id="pageDots" style="display:none"></div>
+      <div class="sprite" id="sprite"><div class="sphead">🧚 書精靈<span>只根據課文回答，會用提問引導你</span><button id="spriteX" aria-label="關閉">✕</button></div><div class="splog" id="spriteLog"></div><div class="spsug" id="spriteSug"></div><div class="sprow"><input id="spriteIn" maxlength="120" placeholder="哪裡看不懂？問我"><button id="spriteGo">問</button></div></div>
       <div class="bookq" id="bookQ"></div>
     </div>
     <div class="pane" id="pane-quiz"><div id="quizBox"></div><div class="log" id="log"></div></div>
@@ -429,6 +461,7 @@
 <script src="js/demo_organs.js"></script>
 <script src="js/custom.js"></script>
 <script src="js/map3d.js"></script>
+<script src="js/game.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

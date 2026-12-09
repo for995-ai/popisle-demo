@@ -224,7 +224,7 @@ function sync(animate) {
     if (gen && !i.alive) {i.alive = true; if (animate && api.justGen.has(i.d.id)) {i.rising = -delay; delay += .9; i.k = 0;} else {i.k = 1; i.rising = null;}}
     if (!gen) {i.alive = false; i.k = 0; i.rising = null;}
     const done = st.done[i.d.id]; i.flag.visible = !!done;
-    i.el.innerHTML = gen ? `<b>${i.name}</b><span>${i.lesson.custom ? i.lesson.subject + '・' + i.lesson.lessonNo : i.lesson.title}${done ? `　✓ ${done.score}/${done.total}` : ''}</span>` : `<b>${i.name}</b><span>尚未上傳教材</span>`; i.el.className = 'mlabel' + (gen ? ' alive' : '') + (done ? ' done' : '');
+    i.el.innerHTML = gen ? `<b>${i.name}</b><span>${i.lesson.custom ? i.lesson.subject + '・' + i.lesson.lessonNo : i.lesson.title}${done ? `　${done.stars ? '★'.repeat(done.stars) + '☆'.repeat(3 - done.stars) : '✓ ' + done.score + '/' + done.total}` : ''}</span>` : `<b>${i.name}</b><span>尚未上傳教材</span>`; i.el.className = 'mlabel' + (gen ? ' alive' : '') + (done ? ' done' : '');
   }
   api.justGen.clear(); $('mapCount').textContent = `已生成 ${n} 座島`; showDock(P.docked); return n;
 }

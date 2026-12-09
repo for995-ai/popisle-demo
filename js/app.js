@@ -400,7 +400,7 @@ function showEmote(o, ch) {const el = $('emote'); S.emote = o; el.textContent = 
 function showStamp(t) {const el = $('stamp'); el.textContent = t; el.classList.add('show'); AU.sfx.whoosh(); ctx.after(1.7, () => el.classList.remove('show'));}
 function camFor(b) {if (b.cam) return CAMS[b.cam]; const o = R.C[b.scene + ':' + b.who]; if (!o) return CAMS.stage; const d = o.def; return {look: [d.x * .7 + RIGHT_X * .3, .34 + (d.y || 0), d.z], dist: 3.4, yaw: d.x < RIGHT_X ? .16 : -.16, pitch: .4};}
 function setStep(i) {for (let k = 0; k < 5; k++) {const b = $('st' + k); b.classList.toggle('on', k === i); b.classList.toggle('done', k < i);} S.shown = Math.max(S.shown, i); $('st3').disabled = S.shown < 3; $('st4').disabled = S.shown < 3;}
-function hideOverlays() {BQ.hide(); $('leafPage').classList.remove('exam'); ['predict', 'reveal', 'doneCard'].forEach(id => $(id).classList.remove('show')); ['bigq', 'veil', 'stamp', 'emote', 'banner'].forEach(id => $(id).classList.remove('show')); S.emote = null; showSub(null);}
+function hideOverlays() {$('sprite').classList.remove('show'); BQ.hide(); $('leafPage').classList.remove('exam'); ['predict', 'reveal', 'doneCard'].forEach(id => $(id).classList.remove('show')); ['bigq', 'veil', 'stamp', 'emote', 'banner'].forEach(id => $(id).classList.remove('show')); S.emote = null; showSub(null);}
 function controls(teaser) {$('teaserControls').style.display = teaser ? '' : 'none'; $('readControls').style.display = teaser ? 'none' : '';}
 
 const VOICES = ['buttery', 'airy', 'glassy', 'rounded'];
@@ -447,12 +447,13 @@ function enterRead() {
   else if ((R.qi || 0) < R.lesson.quiz.length) askQuiz(R.qi || 0);
 }
 // sample lessons: the questions come one after another on the book; a right answer plays its scene on the stage
+const firstTry = key => {R.tried = R.tried || {}; const f = !R.tried[key]; R.tried[key] = 1; return f;};
 function askQuiz(i) {
   const L = R.lesson, q = L.quiz[i], r = R, n = L.quiz.length; R.qi = i;
   BQ.ask({tag: q.tag, step: [i, n], stem: q.stem, opts: q.opts, pill: i ? `下一題（${i + 1}/${n}）` : `讀完課文了嗎？點這裡回答問題（1/${n}）`, open: i > 0,
     pick(k, card) {
-      if (S.theta < 3 && S.turnT < 0) turn(1); rec.tries++;
-      if (k === q.ans) {card.mark(k, 'right'); card.lock(); AU.sfx.ok(); record(`提問 ${i + 1} 答對`); R.qi = i + 1; q.run(ctx); BQ.collapse('✓ ' + q.ok, true); const tk = BQ.token;
+      if (S.theta < 3 && S.turnT < 0) turn(1); rec.tries++; const first = firstTry('q' + i); Game.answer(L, 'q' + i, k === q.ans, first, q.opts.length);
+      if (k === q.ans) {card.mark(k, 'right'); card.lock(); AU.sfx.ok(); Game.xp(first ? 10 : 4, first ? '一次答對' : ''); record(`提問 ${i + 1} 答對`); R.qi = i + 1; q.run(ctx); BQ.collapse('✓ ' + q.ok, true); const tk = BQ.token;
         ctx.after(q.wait || 5, () => {if (R !== r || BQ.token !== tk) return; L.quiz[i + 1] ? askQuiz(i + 1) : showReveal();});}
       else {card.mark(k, 'wrong'); card.fb(q.hints[k] || '再想想看，回到課文找線索。'); AU.sfx.no(); record(`提問 ${i + 1} 選了「${q.opts[k]}」`);}
     }});
@@ -472,8 +473,8 @@ function showPage(i) {
   const q = pg.q, r0 = R, goNext = () => {BQ.hide(); if (i === N - 1) return showReveal(); const r = R; runId++; AU.stopVoice(); showSub(null); AU.sfx.page(); S.fold = {t: 0, fn: () => {if (R !== r) return; AU.stopVoice(); showSub(null); clearFx(); mountLayers(L.pages[i + 1].layers); S.popManual = null; S.pop = 0; S.theta = 0; S.turnT = -1; setLeaf(0); showPage(i + 1); turn(1);}};};
   const askMC = open => BQ.ask({tag: q.tag, step: [i, N], stem: q.stem, opts: q.opts, pill: '讀完這一頁了嗎？點這裡回答問題', open,
     pick(k, card) {
-      rec.tries++;
-      if (k === q.ans) {card.mark(k, 'right'); card.lock(); card.fb(q.ok, true); AU.sfx.ok(); record(`第 ${i + 1} 頁的提問答對`); q.run(ctx); card.next(i === N - 1 ? '看揭曉 →' : '翻到下一頁 →', goNext);}
+      rec.tries++; const first = firstTry('p' + i); Game.answer(L, 'p' + i, k === q.ans, first, q.opts.length);
+      if (k === q.ans) {card.mark(k, 'right'); card.lock(); card.fb(q.ok, true); AU.sfx.ok(); Game.xp(first ? 10 : 4, first ? '一次答對' : ''); record(`第 ${i + 1} 頁的提問答對`); q.run(ctx); card.next(i === N - 1 ? '看揭曉 →' : '翻到下一頁 →', goNext);}
       else {card.mark(k, 'wrong'); card.fb(q.hints[k]); AU.sfx.no(); record(`第 ${i + 1} 頁選了「${q.opts[k]}」`);}
     }});
   // pages with a labelled illustration start with "find it on the pop-up": the labels turn into lettered markers
@@ -481,8 +482,8 @@ function showPage(i) {
   const qTok = !pt ? askMC(false) : BQ.ask({tag: `第 ${i + 1} 頁 · 找一找`, step: [i, N], stem: `在右邊的立體書上，點出「${target}」。`, note: '圖上的名稱變成字母了。直接點圖上的字母，或按下面的按鈕。', opts: pt.labels.map(() => ''), row: true, pill: '讀完這一頁了嗎？先到立體書上找一找',
     onOpen: () => maskArt(true), onClose: () => {if (R === r0 && R.masked) maskArt(false);},
     pick(k, card) {
-      rec.tries++;
-      if (k === pt.ans) {card.mark(k, 'right'); card.lock(); maskArt(false); card.fb(`答對了！這就是「${target}」。圖上的名稱都回來了，再看一眼它們的位置。`, true); AU.sfx.ok(); record(`第 ${i + 1} 頁在圖上找到「${target}」`); const o = R.L.mid; if (o) o.glow = 1; card.next('接著想一想 →', () => askMC(true));}
+      rec.tries++; const first = firstTry('pt' + i); Game.answer(L, 'p' + i, k === pt.ans, first, pt.labels.length);
+      if (k === pt.ans) {Game.xp(first ? 8 : 3, '找到了'); card.mark(k, 'right'); card.lock(); maskArt(false); card.fb(`答對了！這就是「${target}」。圖上的名稱都回來了，再看一眼它們的位置。`, true); AU.sfx.ok(); record(`第 ${i + 1} 頁在圖上找到「${target}」`); const o = R.L.mid; if (o) o.glow = 1; card.next('接著想一想 →', () => askMC(true));}
       else {card.mark(k, 'wrong'); card.fb(`${'ABCDEF'[k]} 是「${pt.labels[k].name}」，不是「${target}」。回課文找線索，再找一次。`); AU.sfx.no(); record(`第 ${i + 1} 頁找「${target}」時點了「${pt.labels[k].name}」`);}
     }});
   $('textWrap').scrollTop = 0;
@@ -496,6 +497,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => tab(b.d
 let rec = {log: [], tries: 0, seen: new Set(), score: null};
 function record(s) {rec.log.push(s); $('log').innerHTML = '學習紀錄（之後會進老師後台）：<br>' + rec.log.slice(-6).map((x, i) => `${rec.log.length - Math.min(6, rec.log.length) + i + 1}. ${x}`).join('<br>');}
 function resetQuiz() {
+  $('spriteLog').innerHTML = '<div class="sp bot">嗨！我是書精靈。讀到哪裡看不懂，就問我吧，我只會根據課文回答喔。</div>'; $('sprite').classList.remove('show');
   const L = R.lesson; rec = {log: [], tries: 0, seen: new Set(), score: null}; $('log').textContent = '學習紀錄（之後會進老師後台）：尚無紀錄'; S.guess = ''; S.shown = 0;
   $('pageDots').style.display = 'none';
   $('quizBox').innerHTML = '<div class="notice">提問和測驗都直接出現在立體書上。這裡是你這一課的學習紀錄。</div>'; R.qi = 0; R.ex = null;
@@ -554,23 +556,36 @@ function showReveal() {
 // the final test, one question at a time on the book; the open question comes last
 function startExam() {
   const L = R.lesson, n = L.exam.length; $('reveal').classList.remove('show'); if (S.mode !== 'read') enterRead(); AU.stopVoice(); showSub(null); runId++;
-  if (!R.ex) R.ex = {i: 0, right: 0, open: ''}; const ex = R.ex; if (R.masked) maskArt(false); $('leafPage').classList.add('exam'); tab('text');
+  if (!R.ex) R.ex = {i: 0, right: 0, open: '', hearts: 3, combo: 0, xp: 0, graded: null}; const ex = R.ex; if (R.masked) maskArt(false); $('leafPage').classList.add('exam'); tab('text');
   const finish = () => {
-    const right = ex.right; rec.score = right; ST.done[L.id] = {score: right, total: n, at: Date.now()};
+    const right = ex.right, stars = Game.starsOf(right, n, ex.hearts), prev = ST.done[L.id] || {}; rec.score = right; ST.done[L.id] = {score: right, total: n, at: Date.now(), stars: Math.max(stars, prev.stars || 0)};
+    const gain = 30 + stars * 10; Game.xp(gain, '守住這座島！'); ex.xp += gain;
     ST.rec[L.id] = {guess: S.guess, hit: !!(S.guess && new RegExp(L.predict.hit).test(S.guess)), tries: rec.tries, seen: [...rec.seen].map(k => L.gloss[k][0]), score: right, total: n, open: ex.open.slice(0, 200)}; save(); setStep(4); BQ.hide(); R.ex = null; $('leafPage').classList.remove('exam');
+    $('dStars').innerHTML = `<span>${Game.starStr(stars)}</span><em>${ex.hearts > 0 ? '守島成功' : '島嶼守住了，但還可以更好'}　·　本課獲得 ${ex.xp} XP${prev.stars && prev.stars >= stars ? '' : '　·　解鎖島嶼卡'}</em>`;
+    $('dMastery').innerHTML = '<div class="mk mono">概念掌握度（BKT 估計）</div>' + Game.mastery(L).filter(c => c.p != null).map(c => `<div class="mrow"><span>${esc(c.name)}</span><i><s class="${c.p >= .8 ? 'ok' : c.p < .45 ? 'bad' : ''}" style="width:${Math.round(c.p * 100)}%"></s></i><em>${Math.round(c.p * 100)}%</em></div>`).join('');
     $('doneT').textContent = `你走完了〈${L.title}〉！`; $('dScore').textContent = `${right}/${n}`; $('dTries').textContent = rec.tries; $('dTerms').textContent = `${rec.seen.size}/${Object.keys(L.gloss).length}`;
     $('doneB').innerHTML = `這些數據會送到老師後台：預測內容、每題嘗試次數、點過哪些字詞、各層次測驗的對錯${ex.open ? '，以及你的開放題回答' : ''}。老師可以看出全班卡在哪一層。`;
     $('doneCard').classList.add('show'); AU.sfx.chime();
   };
-  const askOpen = () => BQ.ask({tag: `測驗 ${n + 1} · 啟發（開放題）`, step: [n, n + 1], stem: L.open, opts: [], open: true, pill: '最後一題',
-    body: `<textarea id="openAns" placeholder="先寫下你的想法，再看參考答案"></textarea>${L.model ? '<button class="bq-sub" id="btnModel" disabled>寫好了，對照參考答案</button>' : ''}`,
-    ready(card) {const ta = $('openAns'); ta.oninput = () => {ex.open = ta.value.trim(); if (L.model) $('btnModel').disabled = ex.open.length < 4;};
-      if (L.model) $('btnModel').onclick = () => {card.fb('參考答案：' + L.model + '　自我檢查：我有寫出原因嗎？我有用到課文裡的詞嗎？', true); record('對照了開放題的參考答案');};
-      card.next('完成測驗', finish);}});
+  const askOpen = () => BQ.ask({tag: `守島挑戰 · 最後一關（開放題）`, step: [n, n + 1], stem: L.open, opts: [], open: true, pill: '最後一題',
+    body: `<textarea id="openAns" placeholder="先寫下你的想法，再看回饋和參考答案"></textarea><button class="bq-sub" id="btnModel" disabled>${SAMPLE ? '寫好了，請 AI 給回饋' : '寫好了，自我檢查'}</button><div id="openFb"></div>`,
+    ready(card) {const ta = $('openAns'); ta.oninput = () => {ex.open = ta.value.trim(); $('btnModel').disabled = ex.open.length < 4;};
+      const model = () => L.model ? `<div class="rm">參考答案：${esc(L.model)}</div>` : '';
+      $('btnModel').onclick = async () => {
+        const b = $('btnModel'); b.disabled = true; ta.readOnly = true;
+        if (SAMPLE) {b.textContent = 'AI 正在看你的回答……'; try {const g = await Game.grade(L, L.open, L.model, ex.open); ex.graded = g; const sum = g.scores.reduce((a, c) => a + c, 0); $('openFb').innerHTML = Game.rubricHTML(g.scores, g.good, g.next) + model(); Game.xp(6 + sum * 3, 'AI 回饋'); ex.xp += 6 + sum * 3; record(`開放題 AI 回饋：${g.scores.join('/')}`); b.style.display = 'none'; return;} catch (e) {b.textContent = 'AI 沒有回應，改用自我檢查';}}
+        $('openFb').innerHTML = Game.selfCheckHTML() + model(); b.style.display = 'none'; let given = false;
+        $('openFb').querySelectorAll('input').forEach(x => x.onchange = () => {const n2 = $('openFb').querySelectorAll('input:checked').length; if (n2 >= 2 && !given) {given = true; Game.xp(10, '完成自我檢查'); ex.xp += 10;}});
+        record('對照了開放題的參考答案');
+      };
+      card.next('完成挑戰', finish);}});
   const ask = i => {ex.i = i; if (i >= n) return askOpen(); const q = L.exam[i];
-    BQ.ask({tag: `測驗 ${i + 1} · ${q.tag}`, step: [i, n + 1], stem: q.q, opts: q.opts, open: true, pill: `測驗第 ${i + 1} 題`,
-      pick(k, card) {const ok = k === q.ans; card.lock(); card.mark(k, ok ? 'right' : 'wrong'); if (!ok) card.mark(q.ans, 'right'); if (ok) ex.right++; card.fb((ok ? '答對了。' : '這題答錯了。') + q.why, ok); ok ? AU.sfx.ok() : AU.sfx.no();
-        record(`測驗 ${i + 1}（${q.tag}）${ok ? '答對' : '答錯'}`); ex.i = i + 1; card.next(i < n - 1 ? '下一題 →' : '最後一題：寫下你的想法 →', () => ask(i + 1));}});};
+    BQ.ask({tag: `守島挑戰 ${i + 1}/${n} · ${q.tag}`, step: [i, n + 1], stem: q.q, note: `${Game.hearts(ex.hearts)}${ex.combo > 1 ? '　連擊 ×' + ex.combo : ''}　答錯會失去一顆心`, opts: q.opts, open: true, pill: `守島挑戰第 ${i + 1} 題`,
+      pick(k, card) {const ok = k === q.ans; card.lock(); card.mark(k, ok ? 'right' : 'wrong'); if (!ok) card.mark(q.ans, 'right'); Game.answer(L, 'x:' + q.tag, ok, true, q.opts.length);
+        if (ok) {ex.right++; ex.combo++; const g = 15 + (ex.combo - 1) * 5; Game.xp(g, ex.combo > 1 ? '連擊 ×' + ex.combo : '答對'); ex.xp += g;} else {ex.hearts = Math.max(0, ex.hearts - 1); ex.combo = 0;}
+        const nt = card.el.querySelector('.bq-note'); if (nt) nt.textContent = `${Game.hearts(ex.hearts)}${ex.combo > 1 ? '　連擊 ×' + ex.combo : ''}`;
+        card.fb((ok ? '答對了。' : '這題答錯了，失去一顆心。') + q.why, ok); ok ? AU.sfx.ok() : AU.sfx.no();
+        record(`測驗 ${i + 1}（${q.tag}）${ok ? '答對' : '答錯'}`); ex.i = i + 1; card.next(i < n - 1 ? '下一題 →' : '最後一關：寫下你的想法 →', () => ask(i + 1));}});};
   ask(ex.i);
 }
 $('guessText').oninput = () => {$('btnGuess').disabled = !$('guessText').value.trim();};
@@ -618,6 +633,8 @@ const artThumbs = sp => `<div class="thumbs">${sp.pages.map(pg => pg.art && pg.a
 function setMode(m) {if (upBusy) return; upMode = m; document.querySelectorAll('#modeChips button').forEach(b => b.classList.toggle('on', b.dataset.m === m)); $('paneTopic').style.display = m === 'topic' ? '' : 'none'; $('paneMat').style.display = m === 'mat' ? '' : 'none'; $('confirmBox').style.display = 'none'; pending = null; initUpload();}
 document.querySelectorAll('#modeChips button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 $('goalBox').querySelector('.gk').onclick = () => $('goalBox').classList.toggle('mini');
+$('btnSprite').onclick = () => {if ($('sprite').classList.contains('show')) {$('sprite').classList.remove('show'); return;} const L = R.lesson, pg = L.paged ? L.pages[R.page] : null; Game.spriteOpen(L, {title: pg ? pg.title : L.pageName, text: $('classic').textContent, qStem: BQ.cur ? BQ.cur.stem : '', keyTerms: pg ? pg.keyTerms : null});};
+$('spriteX').onclick = () => $('sprite').classList.remove('show');
 $('pageArt').onclick = () => $('pageArt').classList.remove('big'); $('btnArt').onclick = () => $('pageArt').classList.add('big');
 const gradeOpts = () => `<optgroup label="國中">${Curri.GRADES.filter(g => Curri.stage(g) === '國中').map(g => `<option value="${g}">${Curri.SHORT(g)}</option>`).join('')}</optgroup><optgroup label="高中">${Curri.GRADES.filter(g => Curri.stage(g) === '高中').map(g => `<option value="${g}">${Curri.SHORT(g)}</option>`).join('')}</optgroup>`;
 const fillEd = (sel, grade, keep) => {const list = Curri.editionsFor(grade); sel.innerHTML = list.map(e => `<option value="${e}">${e === '不指定' ? '不指定（依課綱）' : e + '版'}</option>`).join(''); sel.value = list.includes(keep) ? keep : '不指定';};
@@ -757,16 +774,17 @@ function renderDash() {
     return `<div class="box dcard"><div class="dhead"><div><div class="k mono">${L.subject} · ${L.lessonNo}</div><h2>〈${L.title}〉</h2></div><span class="simtag">示範資料</span><div class="dnum"><b>${doneN}/${N}</b>完成</div><div class="dnum"><b>${hit}%</b>預測猜中</div></div>
       <div class="dgrid"><div><h3>各題答錯比例</h3>${qs.map(q => bar(q.name, q.err, q === worst ? 'bad' : '')).join('')}</div><div><h3>最多人點開的字詞</h3>${terms.map(t => bar(t.w, t.c, 'ok')).join('')}</div></div>
       <div class="dtip">教學建議：「${worst.name}」答錯比例最高（${worst.err}%），下一堂課可以先帶全班回到課文對應的段落；最多人點開的字詞是「${terms[0].w}」，可以多花一分鐘解釋。</div>
+      ${(() => {const ms = Game.mastery(L).filter(c => c.p != null), asked = ((ST.game || {}).asked || {})[L.id] || []; return ms.length || asked.length ? `<div class="dme"><b>這台裝置的學習者模型（真實資料）</b>${ms.length ? '<div class="mgrid">' + ms.map(c => `<div class="mrow"><span>${esc(c.name)}</span><i><s class="${c.p >= .8 ? 'ok' : c.p < .45 ? 'bad' : ''}" style="width:${Math.round(c.p * 100)}%"></s></i><em>${Math.round(c.p * 100)}%</em></div>`).join('') + '</div>' : ''}${asked.length ? '<div class="asked">問過書精靈：' + asked.slice(-5).map(q => `「${esc(q)}」`).join('　') + '</div>' : ''}${ms.some(c => c.p < .45) ? `<div class="dtip">建議：「${esc(ms.filter(c => c.p < .45).sort((a, b) => a.p - b.p)[0].name)}」的掌握度最低，下一堂課先補這個概念。</div>` : ''}</div>` : '';})()}
       ${me ? `<div class="dme">這台裝置的真實紀錄：預測「${(me.guess || '（跳過）').replace(/</g, '&lt;')}」${me.hit ? '（猜中方向）' : ''}　·　提問嘗試 ${me.tries} 次　·　點了 ${me.seen.length} 個字詞　·　測驗 ${me.score}/${me.total}${me.open ? `<br>開放題回答：「${me.open.replace(/</g, '&lt;')}」` : ''}</div>` : '<div class="dme">這台裝置還沒有人完成這一課。</div>'}</div>`;
   }).join('') : '<div class="box">還沒有已發布的課程。先到「老師上傳」生成一課。</div>');
 }
 
 // ---- spaced review: one retrieval question for a finished island
 function review(id) {
-  const L = byId(id), q = L.exam[Math.floor(Math.random() * L.exam.length)], box = $('reviewCard');
-  $('rvK').textContent = `複習 · ${L.subject}〈${L.title}〉`; $('rvQ').textContent = q.q; $('rvF').textContent = ''; $('rvF').className = 'fb';
-  $('rvOpts').innerHTML = q.opts.map((o, k) => `<button class="opt" data-k="${k}">${o}</button>`).join('');
-  $('rvOpts').querySelectorAll('.opt').forEach(b => b.onclick = () => {if (box.dataset.done) return; box.dataset.done = 1; const ok = +b.dataset.k === q.ans; b.classList.add(ok ? 'right' : 'wrong'); if (!ok) $('rvOpts').querySelectorAll('.opt')[q.ans].classList.add('right'); $('rvF').className = 'fb' + (ok ? ' ok' : ''); $('rvF').textContent = (ok ? '還記得！' : '忘記了沒關係，再看一次：') + q.why; ok ? AU.sfx.ok() : AU.sfx.no();});
+  const L = byId(id), q = Game.weakest(L), box = $('reviewCard'), m = Game.mastery(L).find(c => c.key === q.key);
+  $('rvK').textContent = `複習 · ${L.subject}〈${L.title}〉· ${m ? m.name : ''}${m && m.p != null ? '（掌握度 ' + Math.round(m.p * 100) + '%，挑你最需要練習的）' : ''}`; $('rvQ').textContent = q.q; $('rvF').textContent = ''; $('rvF').className = 'fb';
+  $('rvOpts').innerHTML = q.opts.map((o, k) => `<button class="opt" data-k="${k}">${esc(o)}</button>`).join('');
+  $('rvOpts').querySelectorAll('.opt').forEach(b => b.onclick = () => {if (box.dataset.done) return; box.dataset.done = 1; const ok = +b.dataset.k === q.ans; Game.answer(L, q.key, ok, true, q.opts.length); if (ok) Game.xp(8, '複習答對'); b.classList.add(ok ? 'right' : 'wrong'); if (!ok) $('rvOpts').querySelectorAll('.opt')[q.ans].classList.add('right'); $('rvF').className = 'fb' + (ok ? ' ok' : ''); $('rvF').textContent = (ok ? '還記得！' : '忘記了沒關係，再看一次：') + (q.why || ''); ok ? AU.sfx.ok() : AU.sfx.no();});
   delete box.dataset.done; box.classList.add('show');
 }
 $('rvClose').onclick = () => $('reviewCard').classList.remove('show');
@@ -815,6 +833,27 @@ $('planClose').onclick = () => $('planCard').classList.remove('show');
 document.addEventListener('pointerdown', () => AU.unlock(), {once: true});
 requestAnimationFrame(frame);
 setTimeout(() => LESSONS.forEach(thumbFor), 400);
+// ---- game layer (js/game.js): XP, stars, collection book, 書精靈, judge tour
+const cardImgs = {};
+function addDemoLesson() {   // the judge tour needs one generated lesson; use the built-in example if there is none
+  let sp = ST.custom.find(x => x.title === DEMO_ORGANS.title); if (sp) return sp.id;
+  sp = JSON.parse(JSON.stringify(DEMO_ORGANS)); sp.grade = '七下'; sp.edition = '康軒'; sp.curri = Custom.curriOf(Curri.lookup('人體的器官認識', '七下', '自然', '康軒')); sp.id = 'c' + Date.now().toString(36);
+  ST.custom.push(sp); CUSTOM.push(Custom.build(sp)); ST.gen[sp.id] = true; save(); Custom.prepare(sp); return sp.id;
+}
+Game.bind({state: () => ST, save, lessons: ALL, sample: () => SAMPLE, record: s => {try {record(s);} catch (e) {}},
+  gradeName: L => L.grade ? Curri.GNAME[L.grade] : '國中',
+  cardImage: L => cardImgs[L.id] || (cardImgs[L.id] = L.custom ? islandCards(L)[0].canvas.toDataURL() : thumbFor(L)),
+  tourGo: async go => {
+    AU.unlock();
+    if (go === 'teacher') {show('upload'); setMode('topic'); tpFill();}
+    else if (go === 'map') {genAll(); const id = addDemoLesson(), sp = ST.custom.find(x => x.id === id); ST.shelf = {grade: sp.grade, edition: sp.edition}; save(); show('map');}
+    else if (go === 'lesson') {genAll(); await openLesson(addDemoLesson());}
+    else if (go === 'read') {const id = addDemoLesson(); if (!R || R.lesson.id !== id) await openLesson(id); setTimeout(() => {enterRead(); setTimeout(() => {BQ.expand(); $('btnSprite').classList.add('pulse');}, 1800);}, 600);}
+    else if (go === 'book') {genAll(); Game.openBook();}
+    else if (go === 'dash') show('dash');
+  }});
+$('navBook').onclick = () => {AU.unlock(); genAll(); Game.openBook();};
+$('goTour').onclick = () => {AU.unlock(); Game.tour(0);};
 {const b = document.getElementById('boot'); if (b) {b.classList.add('done'); setTimeout(() => b.remove(), 600);}}
 window.__demo = {BQ, markerXY: i => {const pg = R.lesson.pages[R.page], o = R.L.mid, l = pg.point.labels[i], [u, v] = artUV(o, l.cx, l.cy), p = new THREE.Vector3((u - .5) * o.def.w, v * o.def.h, 0); o.mesh.localToWorld(p); p.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];}, map3d, S, show, openLesson, genAll, get R() {return R;}, showPredict, enterRead, showReveal};
 })();
