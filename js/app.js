@@ -833,27 +833,12 @@ $('planClose').onclick = () => $('planCard').classList.remove('show');
 document.addEventListener('pointerdown', () => AU.unlock(), {once: true});
 requestAnimationFrame(frame);
 setTimeout(() => LESSONS.forEach(thumbFor), 400);
-// ---- game layer (js/game.js): XP, stars, collection book, 書精靈, judge tour
+// ---- game layer (js/game.js): XP, stars, collection book, 書精靈
 const cardImgs = {};
-function addDemoLesson() {   // the judge tour needs one generated lesson; use the built-in example if there is none
-  let sp = ST.custom.find(x => x.title === DEMO_ORGANS.title); if (sp) return sp.id;
-  sp = JSON.parse(JSON.stringify(DEMO_ORGANS)); sp.grade = '七下'; sp.edition = '康軒'; sp.curri = Custom.curriOf(Curri.lookup('人體的器官認識', '七下', '自然', '康軒')); sp.id = 'c' + Date.now().toString(36);
-  ST.custom.push(sp); CUSTOM.push(Custom.build(sp)); ST.gen[sp.id] = true; save(); Custom.prepare(sp); return sp.id;
-}
 Game.bind({state: () => ST, save, lessons: ALL, sample: () => SAMPLE, record: s => {try {record(s);} catch (e) {}},
   gradeName: L => L.grade ? Curri.GNAME[L.grade] : '國中',
-  cardImage: L => cardImgs[L.id] || (cardImgs[L.id] = L.custom ? islandCards(L)[0].canvas.toDataURL() : thumbFor(L)),
-  tourGo: async go => {
-    AU.unlock();
-    if (go === 'teacher') {show('upload'); setMode('topic'); tpFill();}
-    else if (go === 'map') {genAll(); const id = addDemoLesson(), sp = ST.custom.find(x => x.id === id); ST.shelf = {grade: sp.grade, edition: sp.edition}; save(); show('map');}
-    else if (go === 'lesson') {genAll(); await openLesson(addDemoLesson());}
-    else if (go === 'read') {const id = addDemoLesson(); if (!R || R.lesson.id !== id) await openLesson(id); setTimeout(() => {enterRead(); setTimeout(() => {BQ.expand(); $('btnSprite').classList.add('pulse');}, 1800);}, 600);}
-    else if (go === 'book') {genAll(); Game.openBook();}
-    else if (go === 'dash') show('dash');
-  }});
+  cardImage: L => cardImgs[L.id] || (cardImgs[L.id] = L.custom ? islandCards(L)[0].canvas.toDataURL() : thumbFor(L))});
 $('navBook').onclick = () => {AU.unlock(); genAll(); Game.openBook();};
-$('goTour').onclick = () => {AU.unlock(); Game.tour(0);};
 {const b = document.getElementById('boot'); if (b) {b.classList.add('done'); setTimeout(() => b.remove(), 600);}}
 window.__demo = {BQ, markerXY: i => {const pg = R.lesson.pages[R.page], o = R.L.mid, l = pg.point.labels[i], [u, v] = artUV(o, l.cx, l.cy), p = new THREE.Vector3((u - .5) * o.def.w, v * o.def.h, 0); o.mesh.localToWorld(p); p.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height];}, map3d, S, show, openLesson, genAll, get R() {return R;}, showPredict, enterRead, showReveal};
 })();

@@ -3,7 +3,6 @@
 //  - Bayesian Knowledge Tracing (BKT): a mastery estimate for every concept of every lesson, updated after each first try
 //  - 書精靈: a reading companion the student can ask; AI answers only from the lesson text (offline: text retrieval)
 //  - AI marking of the open question against a three-part rubric (offline: a self-check list)
-//  - a guided tour for judges
 var Game = (function () {
 'use strict';
 let A = null; // the app's hooks, set by bind()
@@ -129,24 +128,6 @@ async function grade(L, q, model, answer) {
 const rubricHTML = (sc, good, next) => `<div class="rub">${RUBRIC.map((r, i) => `<div class="rr"><span>${r}</span><b>${'●'.repeat(sc[i])}${'○'.repeat(2 - sc[i])}</b></div>`).join('')}${good ? `<div class="rg">👍 ${esc(good)}</div>` : ''}${next ? `<div class="rn">💡 ${esc(next)}</div>` : ''}</div>`;
 const selfCheckHTML = () => `<div class="rub self"><div class="rk">寫完了？用這三點檢查自己：</div>${RUBRIC.map((r, i) => `<label class="rc"><input type="checkbox" data-i="${i}"> ${r}</label>`).join('')}</div>`;
 
-// ---------------------------------------------------------------- tour for judges
-const TOUR = [
-  {t: '老師只給主題，AI 查課綱自編', d: '選年級、版本、科目，從課本目錄點一個單元。AI 先查課綱範圍，再寫課文、畫插圖、出題（離線版會載入預先做好的範例）。', go: 'teacher'},
-  {t: '學習海圖：我的書架', d: '左上角切換年級與版本；老師發布的島，外觀由課程內容產生：插圖卡片、課名旗、科目植物。', go: 'map'},
-  {t: '翻開立體書', d: '先看故事預告、猜一猜，再進入閱讀：左頁是課文和提問，右頁是會動的立體場景。', go: 'lesson'},
-  {t: '找一找、問書精靈', d: '插圖上的名稱變成字母，直接在立體書上點出答案；讀不懂可以按「問書精靈」，AI 只根據課文回答、用提問引導。', go: 'read'},
-  {t: '守島挑戰與收集冊', d: '測驗有 3 顆心和連擊，完成得到星星、經驗值和島嶼卡；收集冊顯示每個概念的掌握度（BKT）。', go: 'book'},
-  {t: '老師後台', d: '看全班與個人的概念掌握度、學生問了書精靈什麼、答錯最多的題目，決定下一堂課要補哪裡。', go: 'dash'},
-];
-let tourAt = -1;
-function tour(i) {
-  tourAt = i; let el = $('tour'); if (!el) {el = document.createElement('div'); el.id = 'tour'; document.body.appendChild(el);}
-  if (i < 0 || i >= TOUR.length) {el.classList.remove('show'); return;}
-  const s = TOUR[i]; el.innerHTML = `<div class="k mono">評審導覽 ${i + 1} / ${TOUR.length}</div><h3>${s.t}</h3><p>${s.d}</p><div class="trow2"><button id="tourPrev"${i ? '' : ' disabled'}>←</button><button class="primary" id="tourGo">帶我看 →</button><button id="tourNext">${i < TOUR.length - 1 ? '下一步' : '結束'}</button><button id="tourX" title="關閉">✕</button></div><div class="tdots">${TOUR.map((x, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('')}</div>`;
-  el.classList.add('show');
-  $('tourPrev').onclick = () => tour(i - 1); $('tourNext').onclick = () => tour(i + 1); $('tourX').onclick = () => tour(-1); $('tourGo').onclick = () => A.tourGo(s.go);
-}
-
 function bind(api) {A = api; hud();}
-return {bind, hud, xp, toast, answer, mastery, concepts, weakest, starsOf, starStr, hearts, openBook, spriteOpen, grade, rubricHTML, selfCheckHTML, RUBRIC, tour, get tourAt() {return tourAt;}, levelOf, bkt, retrieve};
+return {bind, hud, xp, toast, answer, mastery, concepts, weakest, starsOf, starStr, hearts, openBook, spriteOpen, grade, rubricHTML, selfCheckHTML, RUBRIC, levelOf, bkt, retrieve};
 })();
