@@ -412,6 +412,22 @@
   @media (max-width: 600px) { .top .lbl { display: none; } .top button { padding: 5px 10px; } }
   @media (max-width: 1240px) and (min-width: 901px) { .quests { left: auto; right: 20px; bottom: auto; top: 80px; } }
   @media (max-width: 900px) { .quests { display: none; } .quests.peek { display: block; left: 10px; right: 10px; width: auto; top: auto; bottom: 12px; } }
+  /* ---- trial mode (js/study.js) */
+  .studybox { max-width: 640px; } .studybox h2 { font-family: "LXGW WenKai TC", "Noto Serif TC", serif; font-size: 22px; line-height: 1.5; margin: 6px 0; }
+  .studybox .bq-opt { display: block; width: 100%; text-align: left; white-space: normal; margin-top: 8px; padding: 12px 14px; border-radius: 12px; font-size: 15px; }
+  .suslist { padding-left: 22px; margin: 8px 0; max-height: 52vh; overflow-y: auto; } .suslist li { padding: 7px 0; border-bottom: 1px dashed rgba(255,255,255,.12); font-size: 14.5px; line-height: 1.5; } .suslist li.ex { color: var(--gold); }
+  .suslist li span { display: block; margin-bottom: 5px; } .likert { display: flex; gap: 6px; } .likert button { flex: 1; padding: 6px 0; font-size: 14px; border-radius: 9px; } .likert button.on { background: var(--gold); color: #1a1408; border-color: var(--gold); font-weight: 700; }
+  .studypanel { border: 1px solid rgba(232, 196, 106, .5); } .studypanel .sph { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .stgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin: 12px 0; } .stc { background: rgba(255,255,255,.05); border-radius: 12px; padding: 10px 12px; } .stc b { display: block; font-size: 22px; color: var(--gold); } .stc span { font-size: 12px; color: var(--mute); }
+  .stbtns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; } .stbtns .fine { margin-right: auto; }
+  /* ---- first-time guide (js/coach.js) */
+  .coachring { position: fixed; z-index: 150; pointer-events: none; border-radius: 14px; border: 3px solid var(--gold); box-shadow: 0 0 0 9999px rgba(6, 14, 34, .42), 0 0 22px rgba(232, 196, 106, .8); transition: opacity .2s; animation: coachpulse 1.6s ease-in-out infinite; }
+  @keyframes coachpulse { 50% { border-color: #fff3c9; } }
+  .coachtip { position: fixed; z-index: 151; width: min(300px, 86vw); background: #f6ecd6; color: #2a2018; border-radius: 14px; padding: 12px 14px 10px; box-shadow: 0 14px 34px rgba(0,0,0,.45); border: 2px solid #d9c7a0; transition: opacity .2s; }
+  .coachtip::before { content: ""; position: absolute; left: var(--ax, 50%); top: -9px; width: 16px; height: 16px; margin-left: -8px; background: #f6ecd6; border-left: 2px solid #d9c7a0; border-top: 2px solid #d9c7a0; transform: rotate(45deg); }
+  .coachtip.up::before { top: auto; bottom: -9px; transform: rotate(225deg); }
+  .coachtip .ck { font-size: 10.5px; color: #a0661c; } .coachtip .ct { font-family: "LXGW WenKai TC", "Noto Serif TC", serif; font-size: 16px; line-height: 1.65; margin: 4px 0 8px; }
+  .coachtip .cb { display: flex; justify-content: space-between; gap: 8px; } .coachtip button { padding: 6px 14px; font-size: 13px; } .coachtip .cskip { background: transparent; border-color: transparent; color: #8a7a60; } .coachtip .cok { background: #3b2a5a; color: #fff; border-color: #3b2a5a; }
   @media (prefers-reduced-motion: reduce) { * { animation-duration: .01s !important; transition-duration: .01s !important; } }
   /* ---- 霞鶩文楷 for everything students read: lesson text, questions, characters' lines */
   .classic, .plain, .bq-stem, .bookq .bq-opt span, .rl-b, .rl-name, .card h3, .obox h2, .brand b, .pl-txt, .pl-strip span, .pl-flap p, .bottlecard .paper, .gloss .w, .gloss .d, #sub #subLine, .bigq, .hero h1, .rl-secret, .bq-pill { font-family: "LXGW WenKai TC", "Noto Serif TC", serif; }
@@ -426,18 +442,18 @@
   <button id="navMap">🗺️<span class="lbl"> 學習海圖</span></button>
   <button id="navBook">📒<span class="lbl"> 收集冊</span></button>
   <div class="menu"><button id="navTeacher" title="老師用的功能">👩‍🏫<span class="lbl"> 老師</span> ▾</button><div class="pop" id="popTeacher"><button id="navUpload">＋ 上傳教材、AI 自編</button><button id="navDash">📊 老師後台</button><button id="navReset">↺ 清除示範進度</button></div></div>
-  <div class="menu"><button id="navSet" title="設定">⚙️</button><div class="pop" id="popSet"><div class="prow"><span>說話速度</span><button id="navSpeed" class="spdbtn" title="點一下切換放慢或加快">🗣️ 1×</button></div><div class="prow"><span>聲音</span><button id="navSound">🔊 開</button></div><div class="prow" id="voiceRow" style="display:none"><span>配音來源</span><button id="navVoice">內建</button></div></div></div>
+  <div class="menu"><button id="navSet" title="設定">⚙️</button><div class="pop" id="popSet"><div class="prow"><span>說話速度</span><button id="navSpeed" class="spdbtn" title="點一下切換放慢或加快">🗣️ 1×</button></div><div class="prow"><span>聲音</span><button id="navSound">🔊 開</button></div><div class="prow"><span>畫質</span><button id="navQuality" title="自動：裝置較慢時降低解析度">自動</button></div><div class="prow"><span>新手引導</span><button id="navGuide">重新開啟</button></div><div class="prow" id="voiceRow" style="display:none"><span>配音來源</span><button id="navVoice">內建</button></div></div></div>
 </div>
 
 <section class="scr on" id="scrStart"><div class="hero">
   <div class="k mono">Pop-up learning atlas · 立體書學習平台</div>
   <h1>把教材，變成可以走進去的立體書</h1>
-  <p>老師上傳一課教材，海圖上就長出一座島。學生先看故事預告、猜一猜，再翻開立體書讀課文、回答問題。</p>
+  <p>老師上傳一課教材，AI 把它變成海圖上的一座島。學生開船登島，翻開立體書讀課文、動手玩紙雕機關，再和課文裡的角色對話，問出這一課的秘密。</p>
   <div class="row">
     <button class="primary" id="goTeacher">我是老師：上傳教材</button>
     <button id="goStudent">直接體驗學生端（載入範例課）</button>
   </div>
-  <div class="flow"><span>① 上傳教材</span><i>→</i><span>② AI 解析、老師確認</span><i>→</i><span>③ 海圖長出島嶼</span><i>→</i><span>④ 立體書：預告・猜測・讀課文・揭曉・測驗</span></div>
+  <div class="flow"><span>① 上傳教材</span><i>→</i><span>② AI 解析、老師確認</span><i>→</i><span>③ 海圖長出島嶼</span><i>→</i><span>④ 立體書：讀課文・玩機關・問角色・守島挑戰</span></div>
 </div></section>
 
 <section class="scr scroll" id="scrUpload"><div class="upwrap">
@@ -562,6 +578,8 @@
 <script src="js/rough.js"></script>
 <script src="js/paper.js"></script>
 <script src="js/play.js"></script>
+<script src="js/coach.js"></script>
+<script src="js/study.js"></script>
 <script src="js/role.js"></script>
 <script src="js/demo_organs.js"></script>
 <script src="js/demos.js"></script>

@@ -44,6 +44,8 @@ function fallback(text) {
   return {type: 'order', stem: '把這一頁的句子排回課文的順序。', items: ss, ok: '順序正確！你已經掌握這一頁的來龍去脈。'};
 }
 // a shuffle that never returns the original order
+// where the 3D book is relative to the text: beside it on wide screens, above it when the page is stacked (phones, portrait tablets)
+function where() {try {const s = document.getElementById('stage').getBoundingClientRect(), l = document.getElementById('leafPage').getBoundingClientRect(); return s.bottom <= l.top + 20 ? {book: '上面', text: '下面'} : {book: '右邊', text: '左邊'};} catch (e) {return {book: '右邊', text: '左邊'};}}
 function shuffled(n) {
   const a = Array.from({length: n}, (_, i) => i);
   for (let t = 0; t < 8; t++) {for (let i = n - 1; i > 0; i--) {const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]];} if (a.some((x, i) => x !== i)) break;}
@@ -130,7 +132,7 @@ function flap(m, el, h) {
 // names: the label names. h.drop(name, x, y) answers 'ok' | 'bad' | 'near' | 'miss' for a drop at a screen point.
 function label(m, el, h, names) {
   const order = shuffled(names.length).map(i => names[i]); let left = names.length, mistakes = 0, sel = null;
-  el.innerHTML = `<div class="pl-hint">按住名稱，拖到右邊立體書上對應的<b>字母圓圈</b>放開。<br>也可以先點名稱，再點圖上的字母。</div><div class="pl-chips">${order.map(nm => `<button class="pl-chip" data-n="${esc(nm)}">${esc(nm)}</button>`).join('')}</div><div class="pl-msg"></div>`;
+  el.innerHTML = `<div class="pl-hint">按住名稱，拖到${where().book}立體書上對應的<b>字母圓圈</b>放開。<br>也可以先點名稱，再點圖上的字母。</div><div class="pl-chips">${order.map(nm => `<button class="pl-chip" data-n="${esc(nm)}">${esc(nm)}</button>`).join('')}</div><div class="pl-msg"></div>`;
   const msg = el.querySelector('.pl-msg');
   const result = (chip, r) => {
     if (r === 'ok') {chip.classList.remove('sel', 'shake'); chip.classList.add('done'); chip.disabled = true; msg.textContent = `「${chip.dataset.n}」放對了！`; left--; h.ok(); if (!left) h.done(mistakes === 0);}
@@ -149,7 +151,7 @@ function label(m, el, h, names) {
       chip.onpointerup = chip.onpointercancel = ev => {
         chip.onpointermove = chip.onpointerup = chip.onpointercancel = null; chip.classList.remove('lift');
         if (ghost) {ghost.remove(); h.hover && h.hover(null); result(chip, h.drop(chip.dataset.n, ev.clientX, ev.clientY));}
-        else {el.querySelectorAll('.pl-chip').forEach(c => c.classList.toggle('sel', c === chip && sel !== chip)); sel = sel === chip ? null : chip; msg.textContent = sel ? `現在點右邊圖上「${sel.dataset.n}」的字母。` : '';}
+        else {el.querySelectorAll('.pl-chip').forEach(c => c.classList.toggle('sel', c === chip && sel !== chip)); sel = sel === chip ? null : chip; msg.textContent = sel ? `現在點${where().book}圖上「${sel.dataset.n}」的字母。` : '';}
       };
     };
   });
@@ -175,5 +177,5 @@ const SCHEMA = `"play": 這一頁的「立體書機關」，讓學生動手操�
      {"type": "slider", "stem": 操作說明(30字內), "left": 拉桿左端(4字內), "right": 拉桿右端(4字內), "states": [3 個由左到右的 {"e": 一個 emoji, "t": 拉到這裡時會發生什麼(36字內)}], "q": {"stem": 拉完之後的問題, "opts": [3 個選項], "ans": 正解索引}}（有「變多/變少、變強/變弱會造成不同結果」的因果關係時）
      {"type": "flap", "stem": 操作說明(30字內), "flaps": [3 個 {"front": 一句判斷句(26字內，要用學生常見的迷思), "ans": 0 表示這句正確、1 表示這句錯誤, "back": 翻開後的說明(36字內)}]}（容易有迷思概念時）
      同一課的各頁請盡量用不同種類的機關，內容必須和這一頁的課文一致`;
-return {norm, fallback, render, okText, NAMES, ICON, SCHEMA};
+return {norm, fallback, render, okText, where, NAMES, ICON, SCHEMA};
 })();

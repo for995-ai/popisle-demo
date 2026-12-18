@@ -77,7 +77,8 @@ const fontsFor = text => {try {return Promise.race([document.fonts.load(`400 20p
 /** Render an SVG string (and an optional base picture under it) to a 960 x 600 hand-made canvas. Calls run one at a time. */
 function render(svgText, base) {
   const texts = (svgText.match(/>([^<>]{1,40})<\/text>/g) || []).join('');
-  const job = queue.then(() => fontsFor(texts)).then(() => paint(svgText, base));
+  // one picture at a time, with a pause between them so the page stays responsive on slow computers
+  const job = queue.then(() => new Promise(r => (window.requestIdleCallback || setTimeout)(() => r(), {timeout: 120}))).then(() => fontsFor(texts)).then(() => paint(svgText, base));
   queue = job.catch(() => {}); return job;
 }
 return {ok, render, shade, FONT};

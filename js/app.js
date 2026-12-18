@@ -25,7 +25,15 @@ const justGen = new Set();
 const DEMO_IDS = (typeof DEMOS !== 'undefined' ? DEMOS : []).map(sp => {try {CUSTOM.push(Custom.build(sp)); return sp.id;} catch (e) {console.warn('demo', sp.id, e); return null;}}).filter(Boolean);
 ST.custom = (ST.custom || []).filter(spec => {try {CUSTOM.push(Custom.build(spec)); return true;} catch (e) {delete ST.gen[spec.id]; return false;}});
 Custom.onArt = () => {if (typeof artCache !== 'undefined') for (const k in artCache) if (k.includes(':art')) delete artCache[k]; try {map3d.refreshCards();} catch (e) {}};
-ST.custom.forEach(sp => Custom.prepare(sp)); (typeof DEMOS !== 'undefined' ? DEMOS : []).forEach(sp => Custom.prepare(sp));
+// illustrations are drawn on demand: the islands on the current shelf when the map shows (one at a time, while the browser is idle),
+// the rest of a lesson when it opens. Drawing all of them at start froze slow computers for seconds.
+const specOf = id => ST.custom.find(x => x.id === id) || (typeof DEMOS !== 'undefined' ? DEMOS : []).find(x => x.id === id);
+const warmed = new Set(); let warming = null;
+function warmArt() {
+  if (warming) return warming;
+  const todo = ALL().filter(l => l.custom && onShelf(l) && !warmed.has(l.id)).map(l => specOf(l.id)).filter(Boolean);
+  return warming = todo.reduce((p, sp) => p.then(() => Custom.prepare(sp, {masked: false})).then(() => warmed.add(sp.id)).catch(() => {}), Promise.resolve()).then(() => {warming = null;});
+}
 // hosted page only: ask Claude (lesson analysis) and Claude voice. Both are optional; everything works without them.
 let SAMPLE = null, TTS = null, claudeVoice = false;
 // AI: Claude through claude.ai, or our own /api/ai on the self-hosted site (see js/ai.js). TTS only exists on claude.ai.
@@ -351,7 +359,7 @@ const BQ = (() => {
       pickFn = k => {if (!locked && my === token && opts[k]) o.pick(k, card);};
       opts.forEach(b => b.onclick = () => pickFn(+b.dataset.k));
       el.querySelector('.bq-pill').onclick = () => {if (!el.querySelector('.bq-pill').classList.contains('ok')) api.expand();};
-      el.classList.remove('open'); el.classList.add('show'); if (o.ready) o.ready(card); if (o.open) api.expand(); return my;
+      el.classList.remove('open'); el.classList.add('show'); if (o.ready) o.ready(card); if (o.open) api.expand(); else if (!$('leafPage').classList.contains('exam')) Coach.read(el.querySelector('.bq-pill')); return my;
     },
     /** answer by index (keyboard, or a tap on a marker of the pop-up picture) */
     key(n) {if (!api.isOpen || !pickFn) return false; const b = el.querySelectorAll('.bq-opt')[n]; if (b && !b.disabled) {pickFn(n); return true;} return false;},
@@ -617,7 +625,7 @@ function startExam() {
   if (!R.ex) R.ex = {i: 0, right: 0, open: '', hearts: 3, combo: 0, xp: 0, graded: null}; const ex = R.ex; if (R.labeling) labelMode(false); $('leafPage').classList.add('exam'); tab('text');
   const finish = () => {
     const right = ex.right, stars = Game.starsOf(right, n, ex.hearts), prev = ST.done[L.id] || {}; rec.score = right; ST.done[L.id] = {score: right, total: n, at: Date.now(), stars: Math.max(stars, prev.stars || 0)};
-    const gain = 30 + stars * 10; Game.xp(gain, '守住這座島！'); ex.xp += gain;
+    const gain = 30 + stars * 10; Game.xp(gain, '守住這座島！'); ex.xp += gain; Study.after(L, {stars, secrets: Role.countOf(L)});
     ST.rec[L.id] = {guess: S.guess, hit: !!(S.guess && new RegExp(L.predict.hit).test(S.guess)), tries: rec.tries, seen: [...rec.seen].map(k => L.gloss[k][0]), score: right, total: n, open: ex.open.slice(0, 200)}; save(); setStep(4); BQ.hide(); R.ex = null; $('leafPage').classList.remove('exam');
     $('dStars').innerHTML = `<span>${Game.starStr(stars)}</span><em>${ex.hearts > 0 ? '守島成功' : '島嶼守住了，但還可以更好'}　·　本課獲得 ${ex.xp} XP${prev.stars && prev.stars >= stars ? '' : '　·　解鎖島嶼卡'}</em>`;
     $('dMastery').innerHTML = '<div class="mk mono">概念掌握度（BKT 估計）</div>' + Game.mastery(L).filter(c => c.p != null).map(c => `<div class="mrow"><span>${esc(c.name)}</span><i><s class="${c.p >= .8 ? 'ok' : c.p < .45 ? 'bad' : ''}" style="width:${Math.round(c.p * 100)}%"></s></i><em>${Math.round(c.p * 100)}%</em></div>`).join('');
@@ -640,7 +648,7 @@ function startExam() {
       card.next('完成挑戰', finish);}});
   const ask = i => {ex.i = i; if (i >= n) return askOpen(); const q = L.exam[i];
     BQ.ask({tag: `守島挑戰 ${i + 1}/${n} · ${q.tag}`, step: [i, n + 1], stem: q.q, note: `${Game.hearts(ex.hearts)}${ex.combo > 1 ? '　連擊 ×' + ex.combo : ''}　答錯會失去一顆心`, opts: q.opts, open: true, pill: `守島挑戰第 ${i + 1} 題`,
-      pick(k, card) {const ok = k === q.ans; card.lock(); card.mark(k, ok ? 'right' : 'wrong'); if (!ok) card.mark(q.ans, 'right'); Game.answer(L, 'x:' + q.tag, ok, true, q.opts.length);
+      pick(k, card) {const ok = k === q.ans; card.lock(); card.mark(k, ok ? 'right' : 'wrong'); if (!ok) card.mark(q.ans, 'right'); Game.answer(L, 'x:' + q.tag, ok, true, q.opts.length); Study.post(L, i, ok);
         if (ok) {ex.right++; ex.combo++; const g = 15 + (ex.combo - 1) * 5; Game.xp(g, ex.combo > 1 ? '連擊 ×' + ex.combo : '答對'); ex.xp += g; if (ex.combo > 1) {const r = card.el.getBoundingClientRect(); Game.float(`連擊 ×${ex.combo}！`, r.left + r.width / 2, r.top + 30, 'lv');} Game.confetti(undefined, undefined, 10 + ex.combo * 6);} else {ex.hearts = Math.max(0, ex.hearts - 1); ex.combo = 0;}
         const nt = card.el.querySelector('.bq-note'); if (nt) nt.textContent = `${Game.hearts(ex.hearts)}${ex.combo > 1 ? '　連擊 ×' + ex.combo : ''}`;
         card.fb((ok ? '答對了。' : '這題答錯了，失去一顆心。') + q.why, ok); ok ? AU.sfx.ok() : AU.sfx.no();
@@ -662,7 +670,8 @@ $('btnReplay').onclick = () => {S.theta = 0; S.pop = 0; S.turnT = -1; setLeaf(0)
 $('btnRead').onclick = () => {const b = $('btnRead'); if (R.lesson.custom || (TTS && claudeVoice)) {if (b.dataset.on) {AU.stopVoice(); delete b.dataset.on; b.textContent = '🔈 朗讀課文'; return;} b.dataset.on = 1; b.textContent = '⏹ 停止朗讀'; AU.speak(R.lesson.id + '/read', R.lesson.text.filter(x => x[0] !== 'sp').map(x => x[1]).join('').slice(0, 1900), voiceOpts(R.lesson, '旁白') || {noFile: true}).then(() => {delete b.dataset.on; b.textContent = '🔈 朗讀課文';}); return;} const on = AU.read(R.lesson.id + '/read', () => {b.textContent = '🔈 朗讀課文'; AU.readStop();}); b.textContent = on ? '⏹ 停止朗讀' : '🔈 朗讀課文'; if (!on) AU.readStop();};
 
 async function openLesson(id) {
-  const sp0 = ST.custom.find(x => x.id === id); if (sp0) await Custom.prepare(sp0);
+  const L0 = byId(id); if (Study.needPre(L0)) await Study.pre(L0);
+  const sp0 = specOf(id); if (sp0) {const slow = setTimeout(() => Game.toast('正在攤開立體書……'), 350); await Custom.prepare(sp0); clearTimeout(slow);}
   const L = byId(id); show('lesson'); resize(); buildLesson(L); fillLesson(L); S.cam.look.set(.12, .3, 0); S.cam.dist = 6.6; S.user = {yaw: -.08, pitch: .62, dist: 6.3}; startTeaser();
 }
 
@@ -843,6 +852,7 @@ function renderDash() {
       ${L.role && Role.countOf(L) ? `<div class="dme">角色對話任務（真實資料）：和「${esc(L.role.name)}」對話，問出 ${Role.countOf(L)}/${L.role.secrets.length} 個秘密${Role.doneOf(L) ? '，任務完成 🏅' : ''}</div>` : ''}
       ${me ? `<div class="dme">這台裝置的真實紀錄：預測「${(me.guess || '（跳過）').replace(/</g, '&lt;')}」${me.hit ? '（猜中方向）' : ''}　·　提問嘗試 ${me.tries} 次　·　點了 ${me.seen.length} 個字詞　·　測驗 ${me.score}/${me.total}${me.open ? `<br>開放題回答：「${me.open.replace(/</g, '&lt;')}」` : ''}</div>` : '<div class="dme">這台裝置還沒有人完成這一課。</div>'}</div>`;
   }).join('') : '<div class="box">還沒有已發布的課程。先到「老師上傳」生成一課。</div>');
+  $('dashBody').insertAdjacentHTML('afterbegin', Study.panel()); Study.bindPanel(renderDash);
 }
 
 // ---- spaced review: one retrieval question for a finished island
@@ -902,7 +912,7 @@ function islandBanner(L) {
   return c;
 }
 const MAP_MUSIC = {scale: [392, 440, 523.3, 587.3, 659.3, 784], bpm: 108, tone: 'bell'};
-const map3d = Map3D({lessons: ALL, visible: onShelf, cards: islandCards, banner: islandBanner, PLANNED, state: () => ST, justGen, sfx: AU.sfx, review, open: id => openLesson(id), bottle: () => openBottle(), level: () => Game.levelOf((ST.game || {}).xp || 0),
+const map3d = Map3D({lessons: ALL, visible: onShelf, cards: islandCards, banner: islandBanner, PLANNED, state: () => ST, justGen, sfx: AU.sfx, review, open: id => openLesson(id), bottle: () => openBottle(), docked: i => Coach.dock(i), level: () => Game.levelOf((ST.game || {}).xp || 0),
   upload: id => {upSubj = id; $('material').value = ''; tpFromShelf(); show('upload');},
   plan: P => {$('planK').textContent = `${P.subjectEn} · 規劃中`; $('planT').textContent = `${P.subject}島：${P.title}`; $('planB').innerHTML = P.body; $('planCard').classList.add('show');}});
 function renderShelf() {
@@ -910,18 +920,40 @@ function renderShelf() {
   const hidden = CUSTOM.filter(l => !onShelf(l)).length, here = CUSTOM.filter(onShelf).length;
   $('shInfo').textContent = (here ? `這個書架有 ${here} 座老師的島` : '這個書架還沒有老師的島') + (hidden ? `　·　其他書架還有 ${hidden} 座` : '');
 }
-const shelfChange = () => {ST.shelf = {grade: $('shGrade').value, edition: $('shEd').value}; fillEd($('shEd'), ST.shelf.grade, ST.shelf.edition); ST.shelf.edition = $('shEd').value; save(); renderShelf(); map3d.sync(false); AU.sfx.page();};
+const shelfChange = () => {ST.shelf = {grade: $('shGrade').value, edition: $('shEd').value}; fillEd($('shEd'), ST.shelf.grade, ST.shelf.edition); ST.shelf.edition = $('shEd').value; save(); renderShelf(); map3d.sync(false); AU.sfx.page(); setTimeout(warmArt, 200);};
 $('shGrade').onchange = shelfChange; $('shEd').onchange = shelfChange;
-function renderMap() {renderShelf(); Game.checkQuests(); renderQuests(); const n = map3d.enter(); AU.music(MAP_MUSIC, .28);
+function renderMap() {renderShelf(); Game.checkQuests(); renderQuests(); setTimeout(warmArt, 400); setTimeout(() => {Quality.probe(); Coach.map();}, 1800); const n = map3d.enter(); AU.music(MAP_MUSIC, .28);
   $('mapNote').textContent = ALL().some(l => ST.gen[l.id] && onShelf(l)) ? '點島嶼，紙船就會開過去；也可以用方向鍵或 WASD 自己開。靠岸後按「進入立體書」。' : '這個書架的島都還是藍圖。請老師先上傳這個年級的教材，或按右上角「載入範例課」。';}
 $('planClose').onclick = () => $('planCard').classList.remove('show');
 
 // ---------------------------------------------------------------------------------------------- boot
 document.addEventListener('pointerdown', () => AU.unlock(), {once: true});
 requestAnimationFrame(frame);
-setTimeout(() => LESSONS.forEach(thumbFor), 400);
+// the sample lessons' little pop-up pictures: one per idle moment, so the start screen never freezes
+const whenIdle = f => (window.requestIdleCallback || (g => setTimeout(g, 200)))(f, {timeout: 4000});
+const idleStep = f => new Promise(r => whenIdle(() => {try {f();} catch (e) {} r();}));
+setTimeout(() => LESSONS.reduce((p, L) => L.layers.filter(x => !x.fog).reduce((q, layer) => q.then(() => idleStep(() => layerCanvas(L, layer))), p).then(() => idleStep(() => thumbFor(L))), Promise.resolve()), 1500);
 // ---- game layer (js/game.js): XP, stars, collection book, 書精靈
 const cardImgs = {}, cardImageOf = L => cardImgs[L.id] || (cardImgs[L.id] = L.custom ? islandCards(L)[0].canvas.toDataURL() : thumbFor(L));
+Coach.bind({state: () => ST, save});
+Study.bind({state: () => ST, save, record: t => {try {record(t);} catch (e) {}}, toast: t => Game.toast(t), resetProgress: () => {ST.done = {}; ST.rec = {}; ST.game = {xp: 0, mastery: {}, asked: {}, graded: {}}; save(); Game.hud();}});
+// ---- picture quality: "auto" watches the frame rate for a few seconds and lowers the resolution on slow computers
+const Quality = (() => {
+  const full = () => Math.min(2, window.devicePixelRatio || 1), lowPr = () => full() > 1 ? 1 : .75; let cur = 'high', probed = false;
+  const NAMES = {auto: '自動', high: '清晰', low: '省電'};
+  function set(lv, why) {cur = lv; const pr = lv === 'high' ? full() : lowPr(); renderer.setPixelRatio(pr); resize(); try {map3d.setPixelRatio(pr);} catch (e) {} label(); if (why) Game.toast(why);}
+  function label() {const b = $('navQuality'); if (b) b.textContent = (ST.quality || 'auto') === 'auto' ? `自動（${cur === 'high' ? '清晰' : '省電'}）` : NAMES[ST.quality];}
+  function probe() {
+    if ((ST.quality || 'auto') !== 'auto' || probed || cur === 'low' || document.hidden) return; probed = true; let n = 0; const t0 = performance.now();
+    const tick = t => {n++; if (t - t0 < 2500) return requestAnimationFrame(tick); if (n * 1000 / (t - t0) < 30) set('low', '這台裝置跑得比較慢，已自動切換成省電畫質（可在 ⚙️ 設定調整）。');};
+    requestAnimationFrame(tick);
+  }
+  function cycle() {const order = ['auto', 'high', 'low'], next = order[(order.indexOf(ST.quality || 'auto') + 1) % 3]; ST.quality = next; save(); probed = false; set(next === 'low' ? 'low' : 'high'); if (next === 'auto') probe();}
+  if (ST.quality === 'low') set('low'); else label();
+  return {probe, cycle, get level() {return cur;}};
+})();
+$('navQuality').onclick = e => {e.stopPropagation(); Quality.cycle();};
+$('navGuide').onclick = e => {e.stopPropagation(); Coach.reset(); Game.toast('新手引導已重新開啟，回到海圖就會出現。');};
 Game.bind({onLevel: lv => {try {map3d.dressBoat(lv);} catch (e) {}}, onQuest: () => {try {renderQuests();} catch (e) {}}, state: () => ST, save, lessons: ALL, sample: () => SAMPLE, record: s => {try {record(s);} catch (e) {}},
   gradeName: L => L.grade ? Curri.GNAME[L.grade] : '國中',
   cardImage: L => cardImgs[L.id] || (cardImgs[L.id] = L.custom ? islandCards(L)[0].canvas.toDataURL() : thumbFor(L))});

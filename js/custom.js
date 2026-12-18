@@ -212,7 +212,8 @@ async function geminiArt(sample, spec, p) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="960" height="600"><image data-base="1" href="${pic.url}" x="0" y="0" width="480" height="300"/>${tags}</svg>`;
 }
 /** Make sure every illustration of a spec is rasterised (call before the lesson is built or opened). */
-function prepare(spec) {return Promise.all((spec.pages || []).filter(p => p.art && p.art.svg).map(p => raster(p.art.svg).then(() => {const pt = pointOf(p.art.svg); return pt && raster(pt.masked);}))).then(() => {if (api.onArt) api.onArt(spec); return spec;});}
+// opts.masked = false: only the pictures (enough for the island cards); the lettered versions are drawn when the lesson opens
+function prepare(spec, opts) {const masked = !opts || opts.masked !== false; return Promise.all((spec.pages || []).filter(p => p.art && p.art.svg).map(p => raster(p.art.svg).then(() => {const pt = masked && pointOf(p.art.svg); return pt && raster(pt.masked);}))).then(() => {if (api.onArt) api.onArt(spec); return spec;});}
 /** Ask the AI for one illustration per page. Pages run side by side; a page whose drawing fails keeps its emoji scene. */
 async function drawArt(sample, spec, onProgress) {
   let done = 0; const todo = spec.pages.filter(p => p.art && p.art.desc && !p.art.svg);
@@ -276,6 +277,7 @@ function build(spec) {
     role: Role.norm(spec.role), quiz: pages.map(p => p.q), reveal: {title: spec.reveal.title, body: spec.reveal.body, quote: '', summary: spec.reveal.summary || []}, exam: spec.exam.map(q => ({tag: q.tag, q: q.q || q.stem, opts: q.opts, ans: q.ans, why: q.why})), open: spec.open, model: spec.model};
   if (!lesson.role) lesson.role = Role.fallback(lesson); return lesson;
 }
-const api = {artUrl, artPainter, listUnits, fromRules, fromAI, fromTopic, drawArt, prepare, build, sentences, svgUrl, curriOf, cleanSvg, onArt: null};
+const ready = svg => !!ART[hash(svg)];
+const api = {ready, artUrl, artPainter, listUnits, fromRules, fromAI, fromTopic, drawArt, prepare, build, sentences, svgUrl, curriOf, cleanSvg, onArt: null};
 return api;
 })();

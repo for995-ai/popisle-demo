@@ -233,7 +233,7 @@ function showDock(i) {
   $('dockT').textContent = i.plan ? `${i.name}：${i.plan.title}` : i.alive ? `${i.name}〈${i.lesson.title}〉` : `${i.name}：還沒有教材`;
   $('dockB').textContent = i.plan ? '這座島還在藍圖階段，可以先看呈現方式的構想。' : i.alive ? (done ? `已完成，測驗 ${done.score}/${done.total}。可以再走一次。` : '預告 → 猜一猜 → 讀課文 → 揭曉 → 測驗，大約 6 分鐘。') : '等老師上傳教材，這座島就會從海面長出來。';
   $('dockGo').textContent = i.plan ? '看構想' : i.alive ? '進入立體書 →' : '去上傳教材'; $('dockReview').style.display = done && i.alive ? '' : 'none'; $('dockReview').onclick = () => api.review(i.d.id);
-  box.classList.add('show');
+  box.classList.add('show'); if (api.docked) api.docked(i);
 }
 
 // ---- state sync + loop -------------------------------------------------------------------------------------------
@@ -299,7 +299,7 @@ function frame(now) {
 }
 function refreshCards() {for (const c of cardTex) {c.cd.redraw(); c.tex.needsUpdate = true;}}
 return {
-  refreshCards, dressBoat, get bottles() {return bottles;},
+  refreshCards, dressBoat, get bottles() {return bottles;}, setPixelRatio(pr) {renderer.setPixelRatio(pr); resize();},
   enter() {const was = active; active = true; resize(); sync(true); if (api.level) dressBoat(api.level()); if (!was) {last = performance.now(); requestAnimationFrame(frame);}},
   leave() {active = false; P.keys = {};}, sync: () => sync(true), get P() {return P;}, islands,
 };
